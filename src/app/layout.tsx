@@ -16,8 +16,38 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "San Diego Happy Hours",
-  description: "Find the best happy hours across San Diego neighborhoods",
+  metadataBase: new URL("https://sandiegohours.com"),
+  title: {
+    default: "San Diego Happy Hours — Live Map, Times & Drink Deals",
+    template: "%s | San Diego Happy Hours",
+  },
+  description:
+    "Find active happy hours across San Diego — North Park, Hillcrest, Little Italy, Gaslamp, Ocean Beach, South Park, Normal Heights, Convoy, and Mission Valley. Filter by day, active now, map view, and cheapest drink and food deals.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "San Diego Happy Hours — Live Map, Times & Drink Deals",
+    description:
+      "Browse hundreds of San Diego happy hours by neighborhood, active right now, with map view and cheapest drink & food specials.",
+    url: "https://sandiegohours.com",
+    siteName: "San Diego Happy Hours",
+    locale: "en_US",
+    type: "website",
+    images: [
+      {
+        url: "/banner.png",
+        alt: "San Diego Happy Hours",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "San Diego Happy Hours — Live Map, Times & Drink Deals",
+    description:
+      "Browse hundreds of San Diego happy hours by neighborhood, active right now, with cheapest drink & food specials.",
+    images: ["/banner.png"],
+  },
   icons: {
     icon: "/favicon.ico",
   },

@@ -1,20 +1,36 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, useEffect } from "react";
+import Papa from "papaparse";
 import { HappyHourPlace } from "@/types/happy-hour";
 import { hasHappyHour, isHappyHourActive } from "@/lib/happy-hour-utils";
 import { sortByDistance } from "@/lib/distance-utils";
+import { COVERAGE_THRESHOLD, getNeighborhoodId } from "../data/neighborhoods";
 import RestaurantList from "./RestaurantList";
 import RestaurantMap from "./RestaurantMap";
 import NeighborhoodBadgeBar from "./NeighborhoodBadgeBar";
 
 interface HappyHourFinderProps {
   restaurants: HappyHourPlace[];
+  /** Pre-selected neighborhood ID (used on dedicated /happy-hours/[slug] pages) */
+  initialNeighborhood?: string;
+  /** Pre-computed covered neighborhood IDs (keeps badges accurate when non-HH rows are lazy-loaded) */
+  coveredNeighborhoodIds?: string[];
+  /** When true, clicking neighborhood badges navigates to dedicated /happy-hours/[slug] routes */
+  neighborhoodLinkMode?: boolean;
+  /** Optional URL to lazy-load full CSV (including venues without happy hour) when user unchecks "Has happy hour" */
+  allPlacesCsvUrl?: string;
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-export default function HappyHourFinder({ restaurants }: HappyHourFinderProps) {
+export default function HappyHourFinder({
+  restaurants,
+  initialNeighborhood,
+  coveredNeighborhoodIds,
+  neighborhoodLinkMode = false,
+  allPlacesCsvUrl,
+}: HappyHourFinderProps) {
   const [selectedDay, setSelectedDay] = useState<string>("Monday");
   const [selectedTime, setSelectedTime] = useState<string>("12:00");
   const [showHasHappyHour, setShowHasHappyHour] = useState(true);
@@ -26,7 +42,61 @@ export default function HappyHourFinder({ restaurants }: HappyHourFinderProps) {
   const [locationLoading, setLocationLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'list' | 'map'>('map');
   const [hasMountedMap, setHasMountedMap] = useState(true);
-  const [selectedNeighborhood, setSelectedNeighborhood] = useState<string | undefined>(undefined);
+  const [selectedNeighborhood, setSelectedNeighborhood] = useState<string | undefined>(initialNeighborhood);
+  const [extraPlaces, setExtraPlaces] = useState<HappyHourPlace[] | null>(null);
+  const [loadingExtraPlaces, setLoadingExtraPlaces] = useState(false);
+
+  // Lazy-load non-happy-hour places only if user unchecks "Has happy hour"
+  useEffect(() => {
+    if (showHasHappyHour || !allPlacesCsvUrl || extraPlaces !== null || loadingExtraPlaces) {
+      return;
+    }
+    let cancelled = false;
+    setLoadingExtraPlaces(true);
+    fetch(allPlacesCsvUrl)
+      .then((res) => (res.ok ? res.text() : ''))
+      .then((csvText) => {
+        if (cancelled || !csvText) return;
+        const parsed = Papa.parse<HappyHourPlace>(csvText, {
+          header: true,
+          skipEmptyLines: true,
+        });
+        const existingIds = new Set(
+          restaurants.map((r) => r.place_id?.trim()).filter(Boolean)
+        );
+        const existingNames = new Set(restaurants.map((r) => r.restaurant_name));
+        const additions: HappyHourPlace[] = [];
+        for (const row of parsed.data) {
+          if (!row.restaurant_name) continue;
+          const pid = row.place_id?.trim();
+          if ((pid && existingIds.has(pid)) || existingNames.has(row.restaurant_name)) {
+            continue;
+          }
+          const lat = parseFloat(row.latitude ?? '');
+          const lng = parseFloat(row.longitude ?? '');
+          const neighborhood = !isNaN(lat) && !isNaN(lng) ? getNeighborhoodId(lat, lng) : undefined;
+          if (neighborhoodLinkMode && initialNeighborhood && neighborhood !== initialNeighborhood) {
+            continue;
+          }
+          additions.push({ ...row, neighborhood });
+        }
+        setExtraPlaces(additions);
+      })
+      .catch(() => {
+        if (!cancelled) setExtraPlaces([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingExtraPlaces(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showHasHappyHour, allPlacesCsvUrl, extraPlaces, loadingExtraPlaces, restaurants, neighborhoodLinkMode, initialNeighborhood]);
+
+  const allLoadedRestaurants = useMemo(() => {
+    if (!extraPlaces || extraPlaces.length === 0) return restaurants;
+    return [...restaurants, ...extraPlaces];
+  }, [restaurants, extraPlaces]);
 
   useEffect(() => {
     const now = new Date();
@@ -89,21 +159,24 @@ export default function HappyHourFinder({ restaurants }: HappyHourFinderProps) {
   }, []);
 
   const coveredNeighborhoods = useMemo(() => {
+    if (coveredNeighborhoodIds) {
+      return new Set(coveredNeighborhoodIds);
+    }
     const counts = new Map<string, number>();
-    for (const r of restaurants) {
+    for (const r of allLoadedRestaurants) {
       if (r.neighborhood) {
         counts.set(r.neighborhood, (counts.get(r.neighborhood) ?? 0) + 1);
       }
     }
     const ids = new Set<string>();
     for (const [id, count] of counts) {
-      if (count >= 40) ids.add(id);
+      if (count >= COVERAGE_THRESHOLD) ids.add(id);
     }
     return ids;
-  }, [restaurants]);
+  }, [allLoadedRestaurants, coveredNeighborhoodIds]);
 
   const sortedAndFilteredRestaurants = useMemo(() => {
-    let filtered = restaurants.filter((restaurant) => {
+    let filtered = allLoadedRestaurants.filter((restaurant) => {
       const hasHH = hasHappyHour(restaurant);
       if (searchQuery) {
         const query = searchQuery.toLowerCase();
@@ -123,9 +196,9 @@ export default function HappyHourFinder({ restaurants }: HappyHourFinderProps) {
       filtered = sortByDistance(filtered, userLocation.lat, userLocation.lng);
     }
     return filtered;
-  }, [restaurants, selectedDay, selectedTime, showHasHappyHour, showHappyHourNow, searchQuery, sortBy, userLocation, selectedDateTime, selectedNeighborhood]);
+  }, [allLoadedRestaurants, selectedDay, selectedTime, showHasHappyHour, showHappyHourNow, searchQuery, sortBy, userLocation, selectedDateTime, selectedNeighborhood]);
 
-  const happyHourCount = restaurants.filter((r) => hasHappyHour(r)).length;
+  const happyHourCount = allLoadedRestaurants.filter((r) => hasHappyHour(r)).length;
   const activeCount = useMemo(() => {
     return sortedAndFilteredRestaurants.filter((r) =>
       isHappyHourActive(r.happy_hour_times, selectedDateTime)
@@ -298,12 +371,14 @@ export default function HappyHourFinder({ restaurants }: HappyHourFinderProps) {
         coveredIds={coveredNeighborhoods}
         selectedId={selectedNeighborhood}
         onSelect={setSelectedNeighborhood}
+        linkMode={neighborhoodLinkMode}
       />
 
       {/* Stats, Controls & Tabs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <p className="text-sm text-gray-500">
           Showing {sortedAndFilteredRestaurants.length} {sortedAndFilteredRestaurants.length === 1 ? "place" : "places"}
+          {loadingExtraPlaces && " (loading all venues...)"}
           {sortedAndFilteredRestaurants.length > 0 && (
             <> &middot; {happyHourCount} with Happy Hour &middot; <span className="text-emerald-600 font-bold">{activeCount} Active Now</span></>
           )}
