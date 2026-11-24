@@ -15,25 +15,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refresh-and-deploy:
+  refresh-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 180  # 3 hours max
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
 
@@ -44,14 +41,14 @@ jobs:
         run: npm ci
 
       - name: Restore Google API cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/google_api
           key: google-api-${{ runner.os }}-${{ hashFiles('public/happy_hours.csv') }}
           restore-keys: google-api-${{ runner.os }}-
 
       - name: Restore website cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/websites
           key: websites-${{ runner.os }}-${{ hashFiles('public/happy_hours.csv') }}
@@ -99,10 +96,17 @@ jobs:
         run: npm run build
 
       - name: Upload to GitHub Pages
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist
 
+  deploy:
+    needs: refresh-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
