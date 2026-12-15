@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T04:17:27.332496+00:00",
+  "generated_at": "2026-12-15T04:28:03.839174+00:00",
   "neighborhood_benchmarks": {
     "downtown": {
       "quick": 15.0,
@@ -2932,6 +2932,64 @@
           "price": 10.95,
           "window": "all_day",
           "note": "Mesquite flavored chicken breast salad"
+        }
+      ]
+    },
+    "ChIJ9yn3rGBV2YARMtNPofR3XY4": {
+      "place_id": "ChIJ9yn3rGBV2YARMtNPofR3XY4",
+      "restaurant_name": "Pure Project North Park",
+      "dining_tier": "casual",
+      "meal_price_usd": 17.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.purebrewing.org/wp-content/uploads/2025/03/PizzaTruckMenu2025-PURE.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Margherita",
+          "price": 16.0,
+          "window": "all_day",
+          "note": "Classic pizza with tomato, mozzarella, basil"
+        },
+        {
+          "name": "Craft Pies",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Pizza with tomato, mushroom, basil, olive oil"
+        },
+        {
+          "name": "Pepperoni",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Pizza with tomato, mozzarella, pepperoni"
+        }
+      ]
+    },
+    "ChIJWe0EwPVU2YARoIaq_kstmvw": {
+      "place_id": "ChIJWe0EwPVU2YARoIaq_kstmvw",
+      "restaurant_name": "Tribute Pizza",
+      "dining_tier": "casual",
+      "meal_price_usd": 22.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://tributepizza.com/s/Tribute-Pizza-Dinner-Menu-Sample-Updated-Dec-2026.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "szechuan spicy noodles",
+          "price": 22.0,
+          "window": "all_day",
+          "note": "Noodles with stir-fried vegetables"
+        },
+        {
+          "name": "mac n' cheese",
+          "price": 19.0,
+          "window": "all_day",
+          "note": "Elbow pasta with five cheese mornay"
+        },
+        {
+          "name": "brooklyn’s best",
+          "price": 22.0,
+          "window": "all_day",
+          "note": "Triple saucy pizza with multiple cheeses"
         }
       ]
     }

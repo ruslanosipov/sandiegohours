@@ -111,3 +111,49 @@ def test_sanitize_value_record_drops_merch_and_scales_single_tacos():
     assert cleaned is not None
     assert cleaned["meal_price_usd"] == 14.85
     assert cleaned["hh_meal_price_usd"] == 9.0
+
+
+def test_extract_pdf_and_ordering_links_and_bare_prices():
+    from processors.value_menus_async import (
+        extract_ordering_menu_links,
+        extract_pdf_menu_links,
+    )
+
+    tribute_html = """
+    <a href="/s/Drinks-Menu.pdf">Drinks</a>
+    <a href="/s/Tribute-Pizza-Dinner-Menu-Dec-2026.pdf">Dinner Menu</a>
+    <a href="/s/Dessert.pdf">Dessert</a>
+    """
+    pdfs = extract_pdf_menu_links(tribute_html, "https://www.tributepizza.com/menu-content")
+    assert pdfs[0].endswith("Tribute-Pizza-Dinner-Menu-Dec-2026.pdf")
+
+    encontro_html = """
+    <a href="https://takein.com/producer/encontronorthpark?spot_id=31202">Order</a>
+    <a href="https://tmt.spotapps.co/ordering-menu/?spot_id=">Order Now</a>
+    <a href="https://www.clover.com/online-ordering/ranchos-cocina">Clover</a>
+    """
+    ordering = extract_ordering_menu_links(encontro_html, "https://www.encontronorthpark.com/")
+    assert "https://tmt.spotapps.co/ordering-menu/?spot_id=31202" in ordering
+    assert "https://www.clover.com/online-ordering/ranchos-cocina" in ordering
+
+    # Bare menu prices without $ sign (e.g. Tribute PDF), ignoring years/zips
+    bare_menu = "Meatballs 3 for 21 | 4 for 25. Margherita 22. Updated Dec 2026 San Diego 92104."
+    assert count_price_mentions(bare_menu) >= 3
+
+
+def test_extract_embedded_spothopper_devalue_menu():
+    from processors.value_menus_async import extract_embedded_menu_text
+
+    # Minimal Nuxt devalue indexed array matching SpotHopper ordering pages
+    devalue_payload = (
+        '[{"name":1,"description":2,"cents":3},'
+        '"Lamb Burger","House ground lamb, tzatziki, brioche bun",1950,'
+        '{"name":5,"description":6,"cents":7},'
+        '"Crispy Brussels Sprouts","Bacon, maple balsamic",1400]'
+    )
+    html = f"<html><body>Order</body><script>{devalue_payload}</script></html>"
+    extracted = extract_embedded_menu_text(html)
+    assert "Lamb Burger" in extracted
+    assert "$19.50" in extracted
+    assert "Crispy Brussels Sprouts" in extracted
+    assert "$14.00" in extracted

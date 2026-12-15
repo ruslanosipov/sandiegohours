@@ -5,6 +5,8 @@ high-value dishes, and verifies every extracted dish & price against source text
 """
 import asyncio
 import html as html_lib
+import io
+import json
 import re
 import statistics
 import sys
@@ -12,6 +14,14 @@ from datetime import date
 from pathlib import Path
 from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
+
+try:
+    from pypdf import PdfReader as _PdfReader
+except ImportError:
+    try:
+        from PyPDF2 import PdfReader as _PdfReader
+    except ImportError:
+        _PdfReader = None
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -46,6 +56,22 @@ _HREF_TAG_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _PRICE_TOKEN_RE = re.compile(r'\$\s*\d{1,3}(?:\.\d{2})?|\b\d{1,2}\.\d{2}\b')
+_BARE_PRICE_RE = re.compile(
+    r'(?:(?<=[\s|•·—–-])|(?<=\bfor\s))([1-6]\d(?:\.\d{1,2})?|[7-9](?:\.\d{2}))(?=\s*(?:[|•·\n,.]|$))'
+)
+_ORDERING_HOST_RE = re.compile(
+    r'(tmt\.spotapps\.co/ordering-menu|clover\.com/online-ordering|'
+    r'direct\.chownow\.com|order\.toasttab\.com|toasttab\.com/local/order|'
+    r'popmenu\.com|order\.online/business|square\.site|bento\.me)',
+    re.IGNORECASE,
+)
+_SPOT_ID_RE = re.compile(r'spot_id=(\d{3,8})')
+_PDF_URL_RE = re.compile(r'href\s*=\s*["\']([^"\'#]+\.pdf(?:\?[^"\'#]*)?)["\']', re.IGNORECASE)
+_SCRIPT_TAG_RE = re.compile(r'<script[^>]*>(.*?)</script>', re.IGNORECASE | re.DOTALL)
+_FOOD_HINT_RE = re.compile(
+    r'\b(burger|taco|salad|pasta|sandwich|pizza|chicken|steak|brunch|breakfast|noodle|pho|ramen|burrito|entree|bowl|wings|fries)\b',
+    re.IGNORECASE,
+)
 _PROMPT_ECHO_SIGNATURES = (
     "$6 beers, $8 cocktails, $8 burgers and sliders",
     "$6 beers, $8 cocktails, and $8 burgers",
@@ -68,10 +94,153 @@ def is_prompt_echo_summary(summary: str) -> bool:
 
 
 def count_price_mentions(text: str) -> int:
-    """Count dollar/decimal price patterns in cleaned page text."""
+    """Count dollar/decimal prices plus bare menu integers (ignoring years/zips)."""
     if not text:
         return 0
-    return len(_PRICE_TOKEN_RE.findall(text))
+    explicit = len(_PRICE_TOKEN_RE.findall(text))
+    if explicit >= 5:
+        return explicit
+    # Also count bare 2-digit menu prices (e.g. "3 for 21 | 4 for 25" or "Margherita 22.")
+    cleaned = re.sub(r'\b(?:19|20)\d{2}\b|\b9\d{4}\b|\b\d{1,2}:\d{2}\b', ' ', text)
+    bare = len(_BARE_PRICE_RE.findall(cleaned))
+    return explicit + bare
+
+
+def extract_pdf_menu_links(raw_html: str, base_url: str, limit: int = 3) -> List[str]:
+    """Find menu PDF links in HTML, prioritizing dinner/food/main menus over drinks/desserts."""
+    if not raw_html or not base_url:
+        return []
+    scored: List[Tuple[int, str]] = []
+    seen = set()
+    for href in _PDF_URL_RE.findall(raw_html):
+        href = html_lib.unescape(href).strip()
+        if not href:
+            continue
+        abs_url = urljoin(base_url, href)
+        if abs_url in seen:
+            continue
+        seen.add(abs_url)
+        low = abs_url.lower()
+        score = 2
+        if any(k in low for k in ("dinner", "food", "main", "lunch", "brunch", "menu")):
+            score += 4
+        if any(k in low for k in ("drink", "cocktail", "wine", "beer", "spirit", "dessert", "cater", "kids", "gluten", "allergen", "plant")):
+            score -= 3
+        scored.append((score, abs_url))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [u for _, u in scored[:limit]]
+
+
+def extract_ordering_menu_links(raw_html: str, base_url: str, limit: int = 3) -> List[str]:
+    """Find first-party online ordering menu URLs (SpotHopper, Clover, ToastTab, Square, etc.)."""
+    if not raw_html or not base_url:
+        return []
+    spot_match = _SPOT_ID_RE.search(raw_html)
+    discovered_spot_id = spot_match.group(1) if spot_match else None
+
+    found: List[str] = []
+    seen = set()
+
+    def _add(u: str) -> None:
+        if u and u not in seen:
+            seen.add(u)
+            found.append(u)
+
+    # Check raw hrefs (including external ordering portals)
+    for href, _ in _HREF_TAG_RE.findall(raw_html):
+        href = html_lib.unescape(href).strip()
+        if not href or "giftcard" in href.lower() or "gift-card" in href.lower() or "catering" in href.lower():
+            continue
+        abs_url = urljoin(base_url, href)
+        if "tmt.spotapps.co/ordering-menu" in abs_url.lower():
+            if abs_url.endswith("spot_id=") and discovered_spot_id:
+                abs_url = f"{abs_url}{discovered_spot_id}"
+            if "spot_id=" in abs_url and not abs_url.endswith("spot_id="):
+                _add(abs_url)
+            continue
+        if _ORDERING_HOST_RE.search(abs_url):
+            _add(abs_url)
+
+    # Fallback: if page mentions a SpotHopper spot_id anywhere, synthesize its live ordering menu URL
+    if discovered_spot_id and not any("tmt.spotapps.co" in u for u in found):
+        _add(f"https://tmt.spotapps.co/ordering-menu/?spot_id={discovered_spot_id}")
+
+    return found[:limit]
+
+
+def _decode_devalue_menu_items(script_text: str) -> List[str]:
+    """Decode Nuxt/Pinia devalue indexed JSON arrays (used by SpotHopper ordering menus)."""
+    s = script_text.strip()
+    if not (s.startswith("[") and '"cents"' in s):
+        return []
+    try:
+        arr = json.loads(s)
+    except Exception:
+        return []
+    if not isinstance(arr, list):
+        return []
+
+    lines: List[str] = []
+    seen = set()
+    n = len(arr)
+    for item in arr:
+        if not isinstance(item, dict):
+            continue
+        name_idx = item.get("name")
+        cents_idx = item.get("cents")
+        if not (isinstance(name_idx, int) and isinstance(cents_idx, int)):
+            continue
+        if not (0 <= name_idx < n and 0 <= cents_idx < n):
+            continue
+        name = arr[name_idx]
+        cents = arr[cents_idx]
+        if not isinstance(name, str) or not isinstance(cents, (int, float)):
+            continue
+        if cents < 100 or cents > 15000:
+            continue
+        clean_name = re.sub(r"\s+", " ", name).strip()
+        if not clean_name or clean_name.lower() in seen:
+            continue
+        seen.add(clean_name.lower())
+        price_str = f"${cents / 100.0:.2f}"
+        desc_str = ""
+        desc_idx = item.get("description")
+        if isinstance(desc_idx, int) and 0 <= desc_idx < n and isinstance(arr[desc_idx], str):
+            desc_str = re.sub(r"\s+", " ", arr[desc_idx]).strip()[:120]
+        lines.append(f"{clean_name} - {price_str}" + (f" ({desc_str})" if desc_str else ""))
+    return lines
+
+
+def extract_embedded_menu_text(raw_html: str) -> str:
+    """Extract readable dish/price text from embedded SPA/Pinia JSON scripts (e.g. SpotHopper)."""
+    if not raw_html:
+        return ""
+    chunks: List[str] = []
+    for script in _SCRIPT_TAG_RE.findall(raw_html):
+        # 1. Exact SpotHopper / Nuxt devalue structured menu items
+        devalue_lines = _decode_devalue_menu_items(script)
+        if devalue_lines:
+            chunks.append("\n".join(devalue_lines))
+            continue
+
+        if len(script) < 2000 or not _FOOD_HINT_RE.search(script):
+            continue
+        # 2. Generic JSON string + price extraction fallback
+        tokens = re.findall(r'"([^"\\]{2,120})"|\b(\d{1,2}\.\d{2})\b', script)
+        parts: List[str] = []
+        for s_val, n_val in tokens:
+            if n_val:
+                parts.append(f"${n_val}")
+            elif s_val:
+                if s_val.startswith(("http", "/", "data:", "$s", "__")) or len(s_val.split()) > 22:
+                    continue
+                if re.fullmatch(r'[a-f0-9-]{16,}|[A-Za-z0-9_]+_[A-Za-z0-9_]+', s_val):
+                    continue
+                parts.append(s_val)
+        candidate = " ".join(parts)
+        if count_price_mentions(candidate) >= 5:
+            chunks.append(candidate[:6500])
+    return "\n".join(chunks)[:6500]
 
 
 def extract_dining_menu_links(raw_html: str, base_url: str, limit: int = 4) -> List[str]:
@@ -249,21 +418,45 @@ class AsyncValueMenuProcessor:
         self.ai = ai_client
         self.fetcher = fetcher or AsyncWebsiteFetcher()
 
+    async def _fetch_pdf_text(self, url: str) -> Optional[str]:
+        """Download a PDF menu and extract readable text via pypdf."""
+        if _PdfReader is None:
+            return None
+        try:
+            resp = await self.fetcher.client.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"},
+                follow_redirects=True,
+                timeout=15.0,
+            )
+            if resp.status_code != 200 or len(resp.content) < 500 or len(resp.content) > 12_000_000:
+                return None
+            reader = _PdfReader(io.BytesIO(resp.content))
+            pages_text = [p.extract_text() or "" for p in reader.pages[:4]]
+            text = re.sub(r"\s+", " ", "\n".join(pages_text)).strip()
+            return text[:7000] if len(text) >= 120 else None
+        except Exception:
+            return None
+
     async def _discover_menu_text(
         self,
         restaurant: Restaurant,
     ) -> Tuple[Optional[str], Optional[str]]:
-        """Find the best food-menu page(s) containing actual dish prices."""
+        """Find the best food-menu page(s), PDFs, or online ordering menus with actual prices."""
         base_url = (restaurant.website_url or "").strip()
         if not base_url:
             return None, None
 
         candidates: List[str] = []
+        pdf_candidates: List[str] = []
+        ordering_candidates: List[str] = []
 
-        # 1. Fetch homepage raw HTML to discover real menu nav links
+        # 1. Fetch homepage raw HTML to discover HTML menu links, PDFs, and ordering portals
         home_html = await self.fetcher.afetch(base_url, use_cache=True)
         if home_html:
             candidates.extend(extract_dining_menu_links(home_html, base_url, limit=3))
+            pdf_candidates.extend(extract_pdf_menu_links(home_html, base_url, limit=2))
+            ordering_candidates.extend(extract_ordering_menu_links(home_html, base_url, limit=2))
 
         # 2. If restaurant already has a known menu_url, include it too
         if restaurant.menu_url and restaurant.menu_url not in candidates:
@@ -277,18 +470,30 @@ class AsyncValueMenuProcessor:
                 if probe not in candidates:
                     candidates.append(probe)
 
-        # Always allow homepage itself as a fallback (many single-page restaurants put menu on /)
         if base_url not in candidates:
             candidates.append(base_url)
 
-        # Fetch up to 4 candidate pages and pick the richest menu text by price count
         best_url: Optional[str] = None
         best_text: str = ""
         best_prices: int = 0
         hh_text: str = ""
 
+        # Check HTML menu candidates (and also collect any PDF/ordering links inside /menu pages)
         for url in candidates[:4]:
+            raw_html = await self.fetcher.afetch(url, use_cache=True)
+            if raw_html:
+                for pu in extract_pdf_menu_links(raw_html, url, limit=2):
+                    if pu not in pdf_candidates:
+                        pdf_candidates.append(pu)
+                for ou in extract_ordering_menu_links(raw_html, url, limit=2):
+                    if ou not in ordering_candidates:
+                        ordering_candidates.append(ou)
+
             text = await self.fetcher.afetch_clean(url)
+            if (not text or count_price_mentions(text) < 4) and raw_html:
+                embedded = extract_embedded_menu_text(raw_html)
+                if count_price_mentions(embedded) > count_price_mentions(text or ""):
+                    text = embedded
             if not text or len(text) < 120:
                 continue
             prices = count_price_mentions(text)
@@ -296,9 +501,39 @@ class AsyncValueMenuProcessor:
                 best_prices = prices
                 best_text = text
                 best_url = url
-            # Early exit if we found a clear rich menu (>= 12 prices)
             if best_prices >= 12:
                 break
+
+        # 4. If HTML menu omitted prices (< 5 price mentions), follow discovered ordering portals & PDFs!
+        if best_prices < 5:
+            for ourl in ordering_candidates[:2]:
+                raw_o = await self.fetcher.afetch(ourl, use_cache=True)
+                if not raw_o:
+                    continue
+                otext = self.fetcher.clean_html(raw_o)
+                embedded = extract_embedded_menu_text(raw_o)
+                if count_price_mentions(embedded) > count_price_mentions(otext):
+                    otext = embedded
+                oprices = count_price_mentions(otext)
+                if oprices > best_prices:
+                    best_prices = oprices
+                    best_text = otext
+                    best_url = ourl
+                if best_prices >= 10:
+                    break
+
+        if best_prices < 5:
+            for purl in pdf_candidates[:2]:
+                ptext = await self._fetch_pdf_text(purl)
+                if not ptext:
+                    continue
+                pprices = count_price_mentions(ptext)
+                if pprices > best_prices:
+                    best_prices = pprices
+                    best_text = ptext
+                    best_url = purl
+                if best_prices >= 10:
+                    break
 
         # If restaurant has happy hour and our best page didn't mention happy hour,
         # also peek at existing HH menu_url to combine both in one prompt.
