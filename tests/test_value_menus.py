@@ -101,6 +101,16 @@ def test_sanitize_value_record_drops_merch_and_scales_single_tacos():
     }
     assert sanitize_value_record(merch) is None
 
+    cocktails = {
+        "restaurant_name": "Bar",
+        "meal_price_usd": 16.0,
+        "key_dishes": [
+            {"name": "Dublin Old Fashioned", "price": 10.0, "window": "all_day", "note": "Whiskey cocktail"},
+            {"name": "Aurora Boreale", "price": 16.0, "window": "all_day", "note": "Craft cocktail"},
+        ],
+    }
+    assert sanitize_value_record(cocktails) is None
+
     taco_spot = {
         "restaurant_name": "City Tacos",
         "meal_price_usd": 4.95,
@@ -158,3 +168,70 @@ def test_extract_embedded_spothopper_devalue_menu():
     assert "$19.50" in extracted
     assert "Crispy Brussels Sprouts" in extracted
     assert "$14.00" in extracted
+
+
+def test_render_pdf_pages_to_data_uris_and_vision_fallback():
+    import asyncio
+    import pymupdf
+    from ai.prompts import format_value_menu_image_prompt
+    from processors.value_menus_async import (
+        AsyncValueMenuProcessor,
+        render_pdf_pages_to_data_uris,
+    )
+    from storage import Restaurant
+
+    # 1. Prompt helper exists and enforces anti-hallucination
+    vp = format_value_menu_image_prompt("Ranchos Cocina", price_level="PRICE_LEVEL_INEXPENSIVE")
+    assert "Ranchos Cocina" in vp
+    assert "NEVER invent" in vp
+
+    # 2. Render a 2-page in-memory PDF into base64 JPEG data URIs
+    doc = pymupdf.open()
+    for i in range(2):
+        page = doc.new_page(width=400, height=600)
+        page.insert_text((40, 80), f"Menu Page {i + 1}: Burrito $12.50")
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    uris = render_pdf_pages_to_data_uris(pdf_bytes, max_pages=2)
+    assert len(uris) == 2
+    assert all(u.startswith("data:image/jpeg;base64,") for u in uris)
+
+    # 3. Vision fallback runs on image-only menu pages when text has no prices
+    class FakeAI:
+        def __init__(self):
+            self.vision_calls = 0
+
+        async def acomplete(self, *args, **kwargs):
+            return '{"dining_tier": null, "meal_price_usd": null, "key_dishes": []}'
+
+        async def acomplete_with_images(self, prompt, image_urls, **kwargs):
+            self.vision_calls += 1
+            return (
+                '{"dining_tier": "casual", "meal_price_usd": 15.0, "hh_meal_price_usd": null,'
+                '"key_dishes": [{"name": "Carne Asada Burrito", "price": 13.5, "window": "all_day", "note": "Full burrito"}]}'
+            )
+
+    class FakeFetcher:
+        async def afetch(self, url, use_cache=True):
+            return "<html><body><img src='https://example.com/menu.jpg' alt='food menu'></body></html>"
+
+        async def afetch_clean(self, url):
+            return "Welcome to our restaurant"
+
+        async def afetch_menu_images(self, url):
+            return ["https://example.com/menu.jpg"]
+
+    fake_ai = FakeAI()
+    proc = AsyncValueMenuProcessor(ai_client=fake_ai, fetcher=FakeFetcher())
+    r = Restaurant(
+        restaurant_name="Image Menu Spot",
+        address="3000 University Ave, San Diego, CA 92104",
+        website_url="https://example.com",
+        place_id="test_img_1",
+    )
+    res = asyncio.run(proc.process(r))
+    assert fake_ai.vision_calls == 1
+    assert res is not None
+    assert res["meal_price_usd"] == 15.0
+    assert res["key_dishes"][0]["name"] == "Carne Asada Burrito"

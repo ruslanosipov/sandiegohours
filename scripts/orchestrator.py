@@ -41,6 +41,11 @@ try:
 except ImportError:
     AsyncMenuProcessor = None  # httpx not available
 
+try:
+    from processors.value_menus_async import AsyncValueMenuProcessor, compute_benchmarks
+except ImportError:
+    AsyncValueMenuProcessor = None  # httpx not available
+
 
 # Configuration
 API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
@@ -320,6 +325,68 @@ async def async_step_parse_menus(restaurants: list, storage: CSVManager) -> list
     return restaurants
 
 
+async def async_step_parse_value_menus(restaurants: list, storage: CSVManager) -> list:
+    """Step 3b (async): Parse full dining menus & value dishes into public/value_menus.json."""
+    print_step("Parse Value Dining Menus (Async)")
+
+    if not API_KEY:
+        print(f"{RED}Error: OPENROUTER_API_KEY not set{RESET}")
+        return restaurants
+    if AsyncValueMenuProcessor is None:
+        print(f"{YELLOW}Warning: AsyncValueMenuProcessor unavailable, skipping{RESET}")
+        return restaurants
+
+    value_path = DATA_DIR / 'value_menus.json'
+    existing: dict = {}
+    if value_path.exists():
+        try:
+            existing = json.loads(value_path.read_text(encoding='utf-8')).get('venues', {})
+        except Exception:
+            existing = {}
+
+    to_process = [
+        r for r in restaurants
+        if r.website_url
+        and (getattr(r, 'place_id', '') or r.restaurant_name) not in existing
+    ]
+    print(f"Restaurants to parse for value menus: {len(to_process)} (cached: {len(existing)})")
+    if not to_process:
+        return restaurants
+
+    merged = dict(existing)
+
+    def _flush() -> None:
+        payload = {
+            'generated_at': datetime.now().isoformat(),
+            'neighborhood_benchmarks': compute_benchmarks(merged),
+            'venues': merged,
+        }
+        tmp = value_path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding='utf-8')
+        tmp.replace(value_path)
+
+    async def checkpoint(new_results: dict, done: int, total: int) -> None:
+        merged.update(new_results)
+        _flush()
+        print(f"  [Checkpoint] Saved {len(merged)} value menus ({done}/{total})")
+
+    async with AsyncOpenRouterClient(API_KEY, max_concurrent=OPENROUTER_CONCURRENCY) as ai:
+        async with AsyncWebsiteFetcher(cache_dir=CACHE_DIR / 'websites') as fetcher:
+            processor = AsyncValueMenuProcessor(ai_client=ai, fetcher=fetcher)
+            new_results = await processor.process_batch(
+                to_process,
+                concurrency=min(OPENROUTER_CONCURRENCY, 20),
+                per_task_timeout=40.0,
+                checkpoint_every=MENU_CHECKPOINT_EVERY,
+                checkpoint_callback=checkpoint,
+            )
+
+    merged.update(new_results)
+    _flush()
+    print(f"\n{GREEN}Saved {len(merged)} value-menu venues to value_menus.json{RESET}")
+    return restaurants
+
+
 # ---------------------------------------------------------------------------
 # Orchestrator entry point
 # ---------------------------------------------------------------------------
@@ -340,7 +407,7 @@ async def run_pipeline_async(
         print(f"{YELLOW}Resuming from step: {progress.step}{RESET}\n")
         start_step = progress.step
 
-    steps = ['fetch', 'parse_happy_hours', 'parse_menus', 'summary']
+    steps = ['fetch', 'parse_happy_hours', 'parse_menus', 'parse_value_menus', 'summary']
 
     try:
         start_idx = steps.index(start_step)
@@ -372,6 +439,10 @@ async def run_pipeline_async(
 
         if 'parse_menus' in steps_to_run:
             restaurants = await async_step_parse_menus(restaurants, storage)
+            save_progress(ProcessingState('parse_value_menus'))
+
+        if 'parse_value_menus' in steps_to_run:
+            restaurants = await async_step_parse_value_menus(restaurants, storage)
             save_progress(ProcessingState('summary'))
 
         if 'summary' in steps_to_run:
@@ -414,7 +485,7 @@ def main():
     )
     parser.add_argument(
         '--step',
-        choices=['fetch', 'parse_happy_hours', 'parse_menus', 'summary'],
+        choices=['fetch', 'parse_happy_hours', 'parse_menus', 'parse_value_menus', 'summary'],
         help='Start from specific step (skips fetch)'
     )
     parser.add_argument(

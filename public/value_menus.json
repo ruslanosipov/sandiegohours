@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-15T04:29:43.656135+00:00",
+  "generated_at": "2026-12-15T04:38:17.765837+00:00",
   "neighborhood_benchmarks": {
     "downtown": {
-      "quick": 15.0,
-      "casual": 16.5,
+      "quick": 14.0,
+      "casual": 17.0,
       "upscale": 28.9
     }
   },
@@ -1543,12 +1543,6 @@
       "freshness_date": "2026-12-14",
       "key_dishes": [
         {
-          "name": "Radiatori Salsiccia e Vodka",
-          "price": 25.0,
-          "window": "all_day",
-          "note": "Italian sausage, pink vodka sauce"
-        },
-        {
           "name": "Lasagna Vegetariana",
           "price": 25.0,
           "window": "all_day",
@@ -1982,12 +1976,6 @@
       "menu_source_url": "https://www.marriott.com/en-us/hotels/sanwi-the-westin-san-diego-gaslamp-quarter/dining/?scid=feed67b0-9a2f-4de1-8df6-114544116108/menus/happy-hour",
       "freshness_date": "2026-12-14",
       "key_dishes": [
-        {
-          "name": "special of the day + choice of soda, lemonade or tea",
-          "price": 10.0,
-          "window": "lunch",
-          "note": "Weekday lunch deal with drink"
-        },
         {
           "name": "select appetizers",
           "price": 9.0,
@@ -3019,6 +3007,1141 @@
           "price": 24.0,
           "window": "all_day",
           "note": "1/2 fried chicken, waffle, collard greens"
+        }
+      ]
+    },
+    "ChIJz3zm4vVU2YAR-QquLKjgQNc": {
+      "place_id": "ChIJz3zm4vVU2YAR-QquLKjgQNc",
+      "restaurant_name": "U-31",
+      "dining_tier": "casual",
+      "meal_price_usd": 15.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://u31bar.com/food",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "All-American Classic",
+          "price": 8.5,
+          "window": "all_day",
+          "note": "Burger with American cheese"
+        },
+        {
+          "name": "Brunch Burger",
+          "price": 8.0,
+          "window": "all_day",
+          "note": "Burger with two eggs and bacon"
+        },
+        {
+          "name": "Famous Beer Battered Fish Taco",
+          "price": 3.0,
+          "window": "all_day",
+          "note": "Single fish taco"
+        }
+      ]
+    },
+    "ChIJk0qO84lT2YAR4qqKUIe1tCA": {
+      "place_id": "ChIJk0qO84lT2YAR4qqKUIe1tCA",
+      "restaurant_name": "Shank & Bône",
+      "dining_tier": "casual",
+      "meal_price_usd": 19.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.shankandbone.com/menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Phở Bò Gân",
+          "price": 19.0,
+          "window": "all_day",
+          "note": "Thin sliced beef brisket and tendon"
+        },
+        {
+          "name": "Phở Gà",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Chicken pho"
+        },
+        {
+          "name": "Phở Bò Viên",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Beef ball pho"
+        }
+      ]
+    },
+    "ChIJ-ykmkPZU2YARHcVMKWQBHSc": {
+      "place_id": "ChIJ-ykmkPZU2YARHcVMKWQBHSc",
+      "restaurant_name": "Ranchos Cocina",
+      "dining_tier": "casual",
+      "meal_price_usd": 16.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://ranchoscocinanorthpark.com/wp-content/uploads/2025/12/Winter2025.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Tacos de Tortilla",
+          "price": 16.0,
+          "window": "all_day",
+          "note": "Burrito in a flour OR whole wheat tortilla"
+        },
+        {
+          "name": "Chilaquiles (V, GF)",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Tortillas smothered in enchilada salsa and side of refried beans."
+        },
+        {
+          "name": "Tofu Hash (V, GF)",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Tofu hash with potatoes, pico, and fajita mix"
+        }
+      ]
+    },
+    "ChIJF5ww6gJV2YAR9RnJ8WTewmk": {
+      "place_id": "ChIJF5ww6gJV2YAR9RnJ8WTewmk",
+      "restaurant_name": "One of Us",
+      "dining_tier": "casual",
+      "meal_price_usd": 25.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.oneofusbar.com/menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "No Moo, No Problem",
+          "price": 25.0,
+          "window": "all_day",
+          "note": "Red Sauce, Vegan Cheese, Fire-Roasted Bell Pepper, Mushroom, Basil"
+        },
+        {
+          "name": "She Reigns Supreme",
+          "price": 25.0,
+          "window": "all_day",
+          "note": "Red Sauce, Mozzarella, Sausage, Pepperoni, Red Onion, Mushroom, Bell Pepper"
+        },
+        {
+          "name": "Taters Gonna Tate",
+          "price": 25.0,
+          "window": "all_day",
+          "note": "Garlic Sauce, Mashed Potatoes, Cheddar Gouda Blend, Bacon Bits, Jalapeno, Sour C"
+        }
+      ]
+    },
+    "ChIJXzRXlllT2YARXnn6T9KCaDI": {
+      "place_id": "ChIJXzRXlllT2YARXnn6T9KCaDI",
+      "restaurant_name": "Rustic Root",
+      "dining_tier": "upscale",
+      "meal_price_usd": 32.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.rusticrootsd.com/happening/christmas-dinner-gaslamp",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Brown Sugar & Honey Glazed Ham",
+          "price": 32.0,
+          "window": "all_day",
+          "note": "Ham with mashed potatoes and Brussels sprouts"
+        },
+        {
+          "name": "Oysters Rockefeller",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "Half dozen oysters with spinach and parmesan"
+        },
+        {
+          "name": "Family Meal: Feeds 4",
+          "price": 80.0,
+          "window": "all_day",
+          "note": "Ham, mac n cheese, potatoes, cornbread for 4"
+        }
+      ]
+    },
+    "ChIJDxT4tbNU2YARnDfYPiyCktY": {
+      "place_id": "ChIJDxT4tbNU2YARnDfYPiyCktY",
+      "restaurant_name": "Mona Lisa Italian Foods",
+      "dining_tier": "casual",
+      "meal_price_usd": 16.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://tmt.spotapps.co/ordering-menu/?spot_id=29013",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "1/2 Lasagna w/ Soup or Green Salad",
+          "price": 14.0,
+          "window": "lunch",
+          "note": "Half lasagna with soup or salad included"
+        },
+        {
+          "name": "Lasagna Meat or Marinara /Half Order",
+          "price": 12.5,
+          "window": "all_day",
+          "note": "Half order of lasagna"
+        },
+        {
+          "name": "Spaghetti /Half Order",
+          "price": 11.0,
+          "window": "all_day",
+          "note": "Half order of spaghetti"
+        }
+      ]
+    },
+    "ChIJm8ZuyFlT2YARZXfA_KiPbGM": {
+      "place_id": "ChIJm8ZuyFlT2YARZXfA_KiPbGM",
+      "restaurant_name": "barleymash",
+      "dining_tier": "casual",
+      "meal_price_usd": 19.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.barleymash.com/menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Barley Flatbreads The Popper",
+          "price": 19.5,
+          "window": "all_day",
+          "note": "Applewood-smoked bacon, jalapeño, cream cheese"
+        },
+        {
+          "name": "Barley Flatbreads Seasoning",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "Artisan salami and peppers, roasted tomato sauce"
+        },
+        {
+          "name": "Barley Flatbreads Cilantro Pesto",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "Chicken, pesto sauce, sweet corn"
+        }
+      ]
+    },
+    "ChIJYaRcf8hT2YAROb1Niwxt0YM": {
+      "place_id": "ChIJYaRcf8hT2YAROb1Niwxt0YM",
+      "restaurant_name": "STK Steakhouse",
+      "dining_tier": "upscale",
+      "meal_price_usd": 49.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://stksteakhouse.com/venues/san-diego/",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Steak Night – $49 three-course dinner",
+          "price": 49.0,
+          "window": "all_day",
+          "note": "Three-course dinner prix fixe"
+        }
+      ]
+    },
+    "ChIJPy2_FLJU2YARcFwQB7_PsZk": {
+      "place_id": "ChIJPy2_FLJU2YARcFwQB7_PsZk",
+      "restaurant_name": "Bencotto Italian Kitchen",
+      "dining_tier": "upscale",
+      "meal_price_usd": 30.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://lovebencotto.com/lunch-and-dinner-menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Tagliatelle Al Ragu’ Di Agnello",
+          "price": 29.0,
+          "window": "all_day",
+          "note": "Hand cut fettuccine in lamb meat sauce"
+        },
+        {
+          "name": "Ravioli Al Granchio",
+          "price": 28.0,
+          "window": "all_day",
+          "note": "Crab ravioli in lemon zest Chardonnay sauce"
+        },
+        {
+          "name": "Tortelli Di Zucca",
+          "price": 25.0,
+          "window": "all_day",
+          "note": "Butternut squash ravioli with bacon"
+        }
+      ]
+    },
+    "ChIJD90gf6ZU2YARnGGBNAGRY0w": {
+      "place_id": "ChIJD90gf6ZU2YARnGGBNAGRY0w",
+      "restaurant_name": "Cocina 35",
+      "dining_tier": "casual",
+      "meal_price_usd": 18.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.cocina35.com/bar",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Tacos Al Pastor",
+          "price": 18.0,
+          "window": "all_day",
+          "note": "Three tacos with marinated pork"
+        },
+        {
+          "name": "Carnitas Plate",
+          "price": 20.0,
+          "window": "all_day",
+          "note": "Slow-cooked pork with tortillas"
+        },
+        {
+          "name": "Carne Asada Plate",
+          "price": 22.0,
+          "window": "all_day",
+          "note": "Grilled steak with tortillas"
+        }
+      ]
+    },
+    "ChIJZfEOBrJU2YARhgtI2_fjDQw": {
+      "place_id": "ChIJZfEOBrJU2YARhgtI2_fjDQw",
+      "restaurant_name": "Filippi's Pizza Grotto Little Italy",
+      "dining_tier": "casual",
+      "meal_price_usd": 22.95,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://realcheesepizza.com/little-italy",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Special (8 items)",
+          "price": 28.79,
+          "window": "all_day",
+          "note": "Cheese, Sausage, Pepperoni, Mushroom, Bell Pepper, Black Olives, Onion & Meatbal"
+        },
+        {
+          "name": "The Works Pepperoni's Favorite",
+          "price": 26.99,
+          "window": "all_day",
+          "note": "Cheese, Sausage, Pepperoni, Mushroom, Anchovies (or Onion)"
+        },
+        {
+          "name": "Vegetarian Special",
+          "price": 26.99,
+          "window": "all_day",
+          "note": "Cheese, Mushroom, Onion, Bell Pepper, Black Olives"
+        }
+      ]
+    },
+    "ChIJISLCyVhT2YAR0RWrk2Vfg1E": {
+      "place_id": "ChIJISLCyVhT2YAR0RWrk2Vfg1E",
+      "restaurant_name": "Tajima Ramen East Village",
+      "dining_tier": "casual",
+      "meal_price_usd": 17.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://tajimaramen.com/tajima-east-village/?utm_source=gbp&utm_medium=organic",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Traditional Tonkotsu Ramen",
+          "price": 16.0,
+          "window": "all_day",
+          "note": "Pork bone broth ramen with chashu"
+        },
+        {
+          "name": "Chicken Ramen",
+          "price": 17.5,
+          "window": "all_day",
+          "note": "Chicken bone broth ramen with chicken chashu"
+        },
+        {
+          "name": "Vegan Ramen",
+          "price": 17.5,
+          "window": "all_day",
+          "note": "Soy broth ramen with tofu and spinach noodles"
+        }
+      ]
+    },
+    "ChIJkVj4MlpT2YARmp5fGnP5h84": {
+      "place_id": "ChIJkVj4MlpT2YARmp5fGnP5h84",
+      "restaurant_name": "Water Grill San Diego",
+      "dining_tier": "upscale",
+      "meal_price_usd": 26.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://kingsmenu.site/menu/Water%20Grill%20SD/WGSDDinner.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Atlantic Cod Fish Tacos",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "3 tacos with slaw, salsa, crema"
+        },
+        {
+          "name": "Crisp Calamari",
+          "price": 24.0,
+          "window": "all_day",
+          "note": "Calamari with aioli and chili sauce"
+        },
+        {
+          "name": "Jumbo Lump Crab Cake",
+          "price": 26.5,
+          "window": "all_day",
+          "note": "Crab cake with celery root remoulade"
+        }
+      ]
+    },
+    "ChIJG3w65K1U2YARX3CUTUUueQs": {
+      "place_id": "ChIJG3w65K1U2YARX3CUTUUueQs",
+      "restaurant_name": "Davanti Enoteca",
+      "dining_tier": "casual",
+      "meal_price_usd": 20.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.davantienotecalittleitaly.com/menus",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Mushroom Pizza",
+          "price": 20.0,
+          "window": "all_day",
+          "note": "Mushroom pizza with leeks and cheese"
+        },
+        {
+          "name": "Gnocchi",
+          "price": 18.0,
+          "window": "all_day",
+          "note": "Gnocchi with tomato sauce and burrata"
+        }
+      ]
+    },
+    "ChIJs7N7gbRU2YARkSPbQpAGTUM": {
+      "place_id": "ChIJs7N7gbRU2YARkSPbQpAGTUM",
+      "restaurant_name": "Kettner Exchange",
+      "dining_tier": "upscale",
+      "meal_price_usd": 26.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.kettnerexchange.com/wp-content/uploads/KEX-BRUNCH-11.22.26.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Big Mac Gougère",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "beef tenderloin, american cheese, onion"
+        },
+        {
+          "name": "Eggs Benedict Florentine",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "charred bread, roasted dassi tomatoes"
+        },
+        {
+          "name": "Smoked Salmon Tart",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "astrea caviar, red onion, dill"
+        }
+      ]
+    },
+    "ChIJmV2-zVtT2YARa1r_EIVWbM4": {
+      "place_id": "ChIJmV2-zVtT2YARa1r_EIVWbM4",
+      "restaurant_name": "The Blind Burro",
+      "dining_tier": "casual",
+      "meal_price_usd": 21.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.theblindburro.com/s/Blind-Burro-Event-Menu-March-2026.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "TJ Dog",
+          "price": 9.0,
+          "window": "all_day",
+          "note": "All-beef hot dog with fries"
+        },
+        {
+          "name": "Pozole",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Hearty pork and hominy stew"
+        },
+        {
+          "name": "Carne Molida",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "Two tacos with one side"
+        }
+      ]
+    },
+    "ChIJ4yuqF7JU2YARcQmeuzO8iAE": {
+      "place_id": "ChIJ4yuqF7JU2YARcQmeuzO8iAE",
+      "restaurant_name": "Born and Raised",
+      "dining_tier": "upscale",
+      "meal_price_usd": 59.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://sites.ch-projects.com/uploads/files/BAR_Jul2026.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Cheeseburger",
+          "price": 29.0,
+          "window": "all_day",
+          "note": "Dry aged beef, aged cheddar, aioli"
+        },
+        {
+          "name": "Dry Aged Meatball",
+          "price": 24.0,
+          "window": "all_day",
+          "note": "Polenta, pomodoro, ricotta salata"
+        },
+        {
+          "name": "Mary’S Half Chicken",
+          "price": 45.0,
+          "window": "all_day",
+          "note": "Gremolata, espelette, pickled onion"
+        }
+      ]
+    },
+    "ChIJf46fXqlU2YAREZUMtItQ2QA": {
+      "place_id": "ChIJf46fXqlU2YAREZUMtItQ2QA",
+      "restaurant_name": "Karl Strauss Brewing Company",
+      "dining_tier": "casual",
+      "meal_price_usd": 22.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://cdn.prod.website-files.com/66bfb851995724e323b30fd9/6afdeea7fc17412964e73a23_KSBC%20LIMITED%20Menu%20CM-TM-DL-DT%202026%2011.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Pub Burger",
+          "price": 18.5,
+          "window": "all_day",
+          "note": "Full burger with fries"
+        },
+        {
+          "name": "Black Bean Burger",
+          "price": 18.5,
+          "window": "all_day",
+          "note": "Veggie burger with fries"
+        },
+        {
+          "name": "Chicken Chop Shop",
+          "price": 22.5,
+          "window": "all_day",
+          "note": "Large chicken salad"
+        }
+      ]
+    },
+    "ChIJ5YBg9bFU2YARRFTi5NL5rOM": {
+      "place_id": "ChIJ5YBg9bFU2YARRFTi5NL5rOM",
+      "restaurant_name": "Harumama Ramen + Sushi (Little Italy)",
+      "dining_tier": "casual",
+      "meal_price_usd": 16.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.harumamasd.com/carlsbad-menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Veggie Egg Rolls",
+          "price": 10.0,
+          "window": "all_day",
+          "note": "served with dipping sauce"
+        },
+        {
+          "name": "Fried Pork Potstickers",
+          "price": 12.0,
+          "window": "all_day",
+          "note": "served with dipping sauce"
+        },
+        {
+          "name": "Bulgogi Beef Bowl",
+          "price": 19.0,
+          "window": "all_day",
+          "note": "rice bowl with kimchi, scallions"
+        }
+      ]
+    },
+    "ChIJq8_kzFlT2YARhTJd6WWo1hc": {
+      "place_id": "ChIJq8_kzFlT2YARhTJd6WWo1hc",
+      "restaurant_name": "GARAGE Kitchen + Bar",
+      "dining_tier": "casual",
+      "meal_price_usd": 19.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://garagekitchenbar.com/menus",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Chicken & Waffle",
+          "price": 19.0,
+          "window": "all_day",
+          "note": "Chicken & Waffle"
+        },
+        {
+          "name": "Avocado Classic Benny",
+          "price": 18.0,
+          "window": "all_day",
+          "note": "Two Poached Eggs | Toast | English Muffin"
+        },
+        {
+          "name": "Cali Bacon Toast",
+          "price": 16.0,
+          "window": "all_day",
+          "note": "Bacon | Eggs | Toast | Tomatoes"
+        }
+      ]
+    },
+    "ChIJG_Rs7q5U2YARRdmnSHcpVEQ": {
+      "place_id": "ChIJG_Rs7q5U2YARRdmnSHcpVEQ",
+      "restaurant_name": "The Kebab Shop",
+      "dining_tier": "quick",
+      "meal_price_usd": 16.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.thekebabshop.com/wp-content/uploads/2026/01/Menu-Items-Additional-Written-The-Kebab-Shop-1.23.26.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Grilled Wrap, Curried Lamb Beef",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Curried Lamb Beef"
+        },
+        {
+          "name": "Grilled Wrap, Falafel",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Falafel"
+        },
+        {
+          "name": "Bowl, Mediterranean Greens",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Mediterranean Greens"
+        }
+      ]
+    },
+    "ChIJ28NZollT2YAR5SZ-i7ThDso": {
+      "place_id": "ChIJ28NZollT2YAR5SZ-i7ThDso",
+      "restaurant_name": "The Smoking Gun",
+      "dining_tier": "casual",
+      "meal_price_usd": 13.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.thesmokinggunsd.com/menus",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "So-Cal Brisket",
+          "price": 13.0,
+          "window": "all_day",
+          "note": "smoked prime brisket, hash browns"
+        },
+        {
+          "name": "Elote & Egg",
+          "price": 11.0,
+          "window": "all_day",
+          "note": "sweet corn, roasted garlic aioli"
+        },
+        {
+          "name": "Steak & Egg",
+          "price": 13.0,
+          "window": "all_day",
+          "note": "grilled skirt steak, caramelized onions"
+        }
+      ]
+    },
+    "ChIJT_nvUDNT2YARpLI2pzpQCYE": {
+      "place_id": "ChIJT_nvUDNT2YARpLI2pzpQCYE",
+      "restaurant_name": "Mimoza Mediterranean Restaurant",
+      "dining_tier": "casual",
+      "meal_price_usd": 25.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://mimozasd.com/menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Mimoza Mixed Grill (Served for two)",
+          "price": 60.0,
+          "window": "all_day",
+          "note": "Serves two, multiple grilled meats"
+        },
+        {
+          "name": "Chicken Wrap",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Chicken shish kebab wrap with fries or salad"
+        },
+        {
+          "name": "Falafel Wrap",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Falafel wrap with hummus, fries or salad"
+        }
+      ]
+    },
+    "ChIJ7_PZW8pV2YARZ0N7W6aIchE": {
+      "place_id": "ChIJ7_PZW8pV2YARZ0N7W6aIchE",
+      "restaurant_name": "Parakeet Cafe - Little Italy",
+      "dining_tier": "casual",
+      "meal_price_usd": 18.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.parakeetcafe.com/coronado-menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Croissant Breakfast Sandwich",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Croissant with scrambled eggs, arugula, and sauce"
+        },
+        {
+          "name": "Quinoa Salad",
+          "price": 16.0,
+          "window": "all_day",
+          "note": "Salad with quinoa, cucumber, feta, and pickled onions"
+        },
+        {
+          "name": "Chicken Meatball Salad",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Salad with chicken meatballs and greens"
+        }
+      ]
+    },
+    "ChIJAZEg61tT2YARu7bBj_OPr4s": {
+      "place_id": "ChIJAZEg61tT2YARu7bBj_OPr4s",
+      "restaurant_name": "Tom's Watch Bar",
+      "dining_tier": "casual",
+      "meal_price_usd": 18.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://tomswatchbar.com/san-diego/menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Nachos",
+          "price": 18.0,
+          "window": "all_day",
+          "note": "Large platter of nachos"
+        }
+      ]
+    },
+    "ChIJxbxshXFT2YARs-qWAZI_vcU": {
+      "place_id": "ChIJxbxshXFT2YARs-qWAZI_vcU",
+      "restaurant_name": "Romanissimo Cucina Italiana",
+      "dining_tier": "upscale",
+      "meal_price_usd": 30.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.romanissimosd.com/group-menus",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Cheese Wheel Pasta Experience",
+          "price": 30.0,
+          "window": "all_day",
+          "note": "Handmade pasta with cheese wheel"
+        },
+        {
+          "name": "Pizza Diavola",
+          "price": 12.0,
+          "window": "all_day",
+          "note": "Spicy pizza"
+        },
+        {
+          "name": "Pizza Margherita",
+          "price": 10.0,
+          "window": "all_day",
+          "note": "Classic pizza"
+        }
+      ]
+    },
+    "ChIJPTscR1lT2YARczfdyIEesUc": {
+      "place_id": "ChIJPTscR1lT2YARczfdyIEesUc",
+      "restaurant_name": "Valentine's Mexican Food",
+      "dining_tier": "casual",
+      "meal_price_usd": 12.95,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://valentinesmexicanfoods.com/wp-content/uploads/2025/06/Menu-Valentine´s_compress.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Huevos Rancheros",
+          "price": 12.95,
+          "window": "all_day",
+          "note": "over easy eggs w/salsa"
+        },
+        {
+          "name": "Chilaquiles Estrellados",
+          "price": 12.95,
+          "window": "all_day",
+          "note": "sunny side up eggs on the side, w/Cotija cheese"
+        },
+        {
+          "name": "Chilaquiles Chipotle",
+          "price": 12.95,
+          "window": "all_day",
+          "note": "sunny side up eggs on the side, w/Cotija cheese"
+        }
+      ]
+    },
+    "ChIJz9nWTydV2YARfO1rKH4iJus": {
+      "place_id": "ChIJz9nWTydV2YARfO1rKH4iJus",
+      "restaurant_name": "Burgeon at The Arbor",
+      "dining_tier": "casual",
+      "meal_price_usd": 17.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://burgeonbeer.com/pages/the-arbor/happy-hour",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Tacos",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "3 tacos"
+        },
+        {
+          "name": "Burger",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "served with fries"
+        },
+        {
+          "name": "Bowl",
+          "price": 16.0,
+          "window": "all_day",
+          "note": "served with greens"
+        }
+      ]
+    },
+    "ChIJrR33pFlT2YARUqOqj1ULudI": {
+      "place_id": "ChIJrR33pFlT2YARUqOqj1ULudI",
+      "restaurant_name": "SideBar Nightclub San Diego",
+      "dining_tier": "upscale",
+      "meal_price_usd": 20.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.sidebarsd.com/wp-content/uploads/2026/11/SB-VIP-MENU-2026-October-V4.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Sideburger",
+          "price": 20.0,
+          "window": "all_day",
+          "note": "Double wagyu patties, cheese, secret sauce, brioche bun"
+        },
+        {
+          "name": "Grilled Cheese",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "American cheese, toasted brioche bun"
+        }
+      ]
+    },
+    "ChIJkchuKKBT2YAR8SVBcJnmSJo": {
+      "place_id": "ChIJkchuKKBT2YAR8SVBcJnmSJo",
+      "restaurant_name": "Wine Girl San Diego",
+      "dining_tier": "casual",
+      "meal_price_usd": 19.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://winegirl.com/s/SCOTTSDALE-MENU.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Hummus",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "Hummus with olive medley & pita"
+        },
+        {
+          "name": "Whipped Ricotta",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "Whipped ricotta with honey drizzle"
+        },
+        {
+          "name": "Artichoke Jalepeño Dip",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "Artichoke jalapeño dip served with baguettes"
+        }
+      ]
+    },
+    "ChIJrbmXo6VT2YARmekYqaI_bXc": {
+      "place_id": "ChIJrbmXo6VT2YARmekYqaI_bXc",
+      "restaurant_name": "Nick The Greek",
+      "dining_tier": "quick",
+      "meal_price_usd": 16.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.nickthegreek.com/wp-content/uploads/2025/09/NTG-To-Go-Menu-2026-V4-2.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Beef/Lamb Gyro",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Pita, tzatziki, tomato, onion"
+        },
+        {
+          "name": "Chicken Souvlaki Pita",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "Pita, tzatziki, tomato, onion"
+        },
+        {
+          "name": "Gyro Box",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "15 pitas, 3 types of meat"
+        }
+      ]
+    },
+    "ChIJPR_Z41lT2YARIG7P5igKRHU": {
+      "place_id": "ChIJPR_Z41lT2YARIG7P5igKRHU",
+      "restaurant_name": "Salt & Whiskey",
+      "dining_tier": "upscale",
+      "meal_price_usd": 25.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://document-tc.galaxy.tf/wdpdf-elj1iyhia2v5x03sbz02ivgsn/file.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Steak & Frites",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Flat iron steak with beer batter fries"
+        },
+        {
+          "name": "Prime NY Strip Sirloin",
+          "price": 45.0,
+          "window": "all_day",
+          "note": "Pommes puree, roasted cipollini onions, red wine demiglace"
+        }
+      ]
+    },
+    "ChIJx8_h_15T2YARTMY8E4nkOTI": {
+      "place_id": "ChIJx8_h_15T2YARTMY8E4nkOTI",
+      "restaurant_name": "Saint James French Diner",
+      "dining_tier": "casual",
+      "meal_price_usd": 18.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://saintjamesfrenchdiner.com/s/SaintJames-BreakfastMenu_4826-4m3p.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "French Rolled Omelette",
+          "price": 18.0,
+          "window": "all_day",
+          "note": "gruyere, dressed greens"
+        },
+        {
+          "name": "Traditional Breakfast",
+          "price": 19.0,
+          "window": "all_day",
+          "note": "two eggs, bacon, breakfast potatoes, toast"
+        },
+        {
+          "name": "Croque Madame",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "gruyere, jambon, mornay, fried egg"
+        }
+      ]
+    },
+    "ChIJpZ-HZqlU2YARmFTfceV7vXI": {
+      "place_id": "ChIJpZ-HZqlU2YARmFTfceV7vXI",
+      "restaurant_name": "Sabrina Cafe & Deli",
+      "dining_tier": "quick",
+      "meal_price_usd": 14.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.sabrinadeli.com/menu.html",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Western Burrito",
+          "price": 10.0,
+          "window": "all_day",
+          "note": "omelet of ham, green pepper, and onions"
+        },
+        {
+          "name": "New York Pastrami",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "hot grilled with swiss cheese"
+        },
+        {
+          "name": "Club Deluxe",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "slices of turkey, ham, and bacon"
+        }
+      ]
+    },
+    "ChIJPUH3WlpT2YAROfxE1w24BHM": {
+      "place_id": "ChIJPUH3WlpT2YAROfxE1w24BHM",
+      "restaurant_name": "207 at Hard Rock Hotel San Diego",
+      "dining_tier": "casual",
+      "meal_price_usd": 22.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://www.hardrockhotels.com/san-diego/207-bar.aspx/menus/happy-hour",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Crispy Chicken Sandwich",
+          "price": 22.0,
+          "window": "all_day",
+          "note": "served with fries"
+        }
+      ]
+    },
+    "ChIJ9TD3W1pT2YAR1i3HkODmA18": {
+      "place_id": "ChIJ9TD3W1pT2YAR1i3HkODmA18",
+      "restaurant_name": "FLOAT Rooftop Lounge",
+      "dining_tier": "casual",
+      "meal_price_usd": 25.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "http://www.hardrockhotelsd.com/float-rooftop-bar.php/menus/happy-hour",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "burger",
+          "price": 25.0,
+          "window": "all_day",
+          "note": "burger with fries"
+        },
+        {
+          "name": "tacos",
+          "price": 18.0,
+          "window": "all_day",
+          "note": "three tacos"
+        },
+        {
+          "name": "pizza",
+          "price": 22.0,
+          "window": "all_day",
+          "note": "flatbread pizza"
+        }
+      ]
+    },
+    "ChIJ65N5OABT2YARpGi1zocTSdQ": {
+      "place_id": "ChIJ65N5OABT2YARpGi1zocTSdQ",
+      "restaurant_name": "Bobby's Pizza",
+      "dining_tier": "casual",
+      "meal_price_usd": 22.5,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://bobbys.pizza/our-menu",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "The Classic Cheese",
+          "price": 21.0,
+          "window": "all_day",
+          "note": "Classic pizza with aged mozzarella and plum tomato sauce."
+        },
+        {
+          "name": "Rosa Grande Pepperoni",
+          "price": 22.5,
+          "window": "all_day",
+          "note": "Pepperoni pizza with aged mozzarella and plum tomato sauce."
+        },
+        {
+          "name": "Hot Honey Pie",
+          "price": 24.0,
+          "window": "all_day",
+          "note": "Spicy pizza with jalapenos and hot honey."
+        }
+      ]
+    },
+    "ChIJEe4B6OBV2YARg4_QeeLGAmA": {
+      "place_id": "ChIJEe4B6OBV2YARg4_QeeLGAmA",
+      "restaurant_name": "Infinite Bar & Grille",
+      "dining_tier": "casual",
+      "meal_price_usd": 19.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://infinitebarandgrille.com/food",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Crispy Brussels Sprouts",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "Starter with unique ingredients"
+        },
+        {
+          "name": "Munchwrap",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "Handheld with seasoned beef or impossible"
+        },
+        {
+          "name": "Mahi Mahi Plate",
+          "price": 26.0,
+          "window": "all_day",
+          "note": "Seafood plate with sides"
+        }
+      ]
+    },
+    "ChIJlZObUjxV2YARXthRd5VeRvE": {
+      "place_id": "ChIJlZObUjxV2YARXthRd5VeRvE",
+      "restaurant_name": "Filippi's Pizza Grotto Italian Market",
+      "dining_tier": "casual",
+      "meal_price_usd": 15.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://realcheesepizza.com/italian-market",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Spaghetti with Meat Sauce",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Classic pasta dish"
+        },
+        {
+          "name": "Lasagna",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Layered pasta bake"
+        },
+        {
+          "name": "Fettuccine Alfredo",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Creamy pasta classic"
+        }
+      ]
+    },
+    "ChIJGZBcNqdV2YARis8UGrcFIQA": {
+      "place_id": "ChIJGZBcNqdV2YARis8UGrcFIQA",
+      "restaurant_name": "The Guild Bar",
+      "dining_tier": "upscale",
+      "meal_price_usd": 26.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://theguildhotel.com/wp-content/uploads/2026/03/The-Guild-Bar-Dinner-Menu-1.pdf",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Mezze Board (Vg)",
+          "price": 26.0,
+          "window": "all_day",
+          "note": "Baba-ghanoush, hummus, salad, pita"
+        },
+        {
+          "name": "Cheese And Charcuterie Board",
+          "price": 30.0,
+          "window": "all_day",
+          "note": "Artisanal cheeses, cured meats, accompaniments"
+        },
+        {
+          "name": "Mexican Ceviche (V)",
+          "price": 18.0,
+          "window": "all_day",
+          "note": "White fish, citrus, crispy habanero, tortilla chips"
+        }
+      ]
+    },
+    "ChIJh7FORy5T2YARgJRtABJROcw": {
+      "place_id": "ChIJh7FORy5T2YARgJRtABJROcw",
+      "restaurant_name": "Toasted Barrel San Diego",
+      "dining_tier": "casual",
+      "meal_price_usd": 16.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://toastedbarrelbar.com/san-diego%2C-ca",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Classic Grilled Cheese",
+          "price": 9.0,
+          "window": "all_day",
+          "note": "Hearty grilled cheese sandwich"
+        },
+        {
+          "name": "Crispy Goat",
+          "price": 16.0,
+          "window": "all_day",
+          "note": "Goat cheese sandwich with fig jam"
+        },
+        {
+          "name": "Chicken Quesadilla",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Grilled chicken quesadilla"
         }
       ]
     }

@@ -142,6 +142,26 @@ Return JSON ONLY in this exact format:
 }}"""
 
 
+VALUE_MENU_IMAGE_PROMPT = """These image(s) are from {restaurant_name}'s website or menu PDF.
+{context_block}
+Extract realistic 1-person meal pricing and up to 3 standout value dishes ONLY if you can clearly read actual dish names and dollar prices in the image(s).
+
+CRITICAL RULES:
+1. NEVER invent, guess, or estimate dishes or prices not clearly readable in the image(s).
+2. If the image(s) are logos, ambiance photos, drink-only lists, or unreadable, return {{"dining_tier": null, "meal_price_usd": null, "hh_meal_price_usd": null, "key_dishes": []}}.
+3. Ignore drinks, sauces, sides (fries, chips & salsa, edamame), and merch/tote bags. Focus on FILLING MAINS / FULL MEALS (burgers, burritos, ramen, pho, pastas, bowls, plates, pizzas, or 3-taco meals).
+
+Return JSON ONLY in this exact format:
+{{
+  "dining_tier": "quick" | "casual" | "upscale",
+  "meal_price_usd": 16.5,
+  "hh_meal_price_usd": null,
+  "key_dishes": [
+    {{"name": "<exact dish readable in image>", "price": 15.0, "window": "all_day" | "lunch" | "happy_hour", "note": "<short factual cue <= 8 words>"}}
+  ]
+}}"""
+
+
 HAPPY_HOUR_IMAGE_PROMPT = """This image is from {restaurant_name}'s website.
 
 Extract ONLY explicit happy hour schedule times from the image.
@@ -229,4 +249,25 @@ def format_value_menu_prompt(
         restaurant_name=restaurant_name,
         context_block=context_block,
         text=text,
+    )
+
+
+def format_value_menu_image_prompt(
+    restaurant_name: str,
+    price_level: Optional[str] = None,
+    happy_hour_times: Optional[str] = None,
+    generative_summary: Optional[str] = None,
+) -> str:
+    """Format the vision AI prompt for menu images and rendered menu PDFs."""
+    ctx_lines = []
+    if price_level:
+        ctx_lines.append(f"Google price level: {price_level}")
+    if generative_summary:
+        ctx_lines.append(f"Venue summary: {generative_summary}")
+    if happy_hour_times and str(happy_hour_times).strip():
+        ctx_lines.append(f"Known happy hour schedule: {str(happy_hour_times).strip()}")
+    context_block = ("\n".join(ctx_lines) + "\n") if ctx_lines else ""
+    return VALUE_MENU_IMAGE_PROMPT.format(
+        restaurant_name=restaurant_name,
+        context_block=context_block,
     )

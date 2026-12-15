@@ -4,6 +4,7 @@ menus when available), extracts realistic 1-person meal prices and 2-3 standout
 high-value dishes, and verifies every extracted dish & price against source text.
 """
 import asyncio
+import base64
 import html as html_lib
 import io
 import json
@@ -23,10 +24,15 @@ except ImportError:
     except ImportError:
         _PdfReader = None
 
+try:
+    import pymupdf as _pymupdf
+except ImportError:
+    _pymupdf = None
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from ai import AsyncOpenRouterClient
-from ai.prompts import format_value_menu_prompt
+from ai.prompts import format_value_menu_image_prompt, format_value_menu_prompt
 from fetchers.website import AsyncWebsiteFetcher, _same_site, _strip_query_fragment
 from parsers.content_parsers import parse_value_menu_response
 from storage import Restaurant
@@ -348,7 +354,10 @@ def infer_fallback_tier(price_level: str, meal_price: Optional[float]) -> str:
 
 
 _NON_FOOD_DISH_RE = re.compile(
-    r'\b(tote bag|t-shirt|hoodie|merch|gift card|4-pack|6-pack|collab|ticket|wine club|sauvignon|pinot noir|malbec|sangria)\b',
+    r'\b(tote bag|t-shirt|hoodie|merch|gift card|4-pack|6-pack|collab|ticket|wine club|'
+    r'sauvignon|pinot noir|malbec|sangria|old fashioned|irish coffee|lemonade|margarita|'
+    r'negroni|martini|mojito|spritz|paloma|manhattan|cocktail|vodka|bourbon|mezcal|tequila|'
+    r'pb\s*&\s*j|kids menu|segway|tour|half tray|baked alaska|lava cake|chocolate bomb)\b',
     re.IGNORECASE,
 )
 _SINGLE_UNIT_DISH_RE = re.compile(
@@ -362,14 +371,15 @@ def sanitize_value_record(record: dict) -> Optional[dict]:
     dishes = []
     for d in record.get("key_dishes") or []:
         name = html_lib.unescape(str(d.get("name") or "")).strip()
-        if not name or _NON_FOOD_DISH_RE.search(name):
+        note = html_lib.unescape(str(d.get("note") or "")).strip()
+        if not name or _NON_FOOD_DISH_RE.search(name) or _NON_FOOD_DISH_RE.search(note):
             continue
         if name.isupper() and len(name) > 4:
             name = name.title()
         dishes.append({
             **d,
             "name": name,
-            "note": html_lib.unescape(str(d.get("note") or "")).strip(),
+            "note": note,
         })
     if not dishes:
         return None
@@ -387,6 +397,37 @@ def sanitize_value_record(record: dict) -> Optional[dict]:
         record["hh_meal_price_usd"] = round(max(9.0, hh_p * 3), 2)
 
     return record
+
+
+def render_pdf_pages_to_data_uris(
+    pdf_bytes: bytes,
+    max_pages: int = 2,
+    dpi: int = 130,
+) -> List[str]:
+    """Render scanned/vectorized menu PDF pages to base64 JPEG data URIs for vision AI."""
+    if _pymupdf is None or not pdf_bytes:
+        return []
+    uris: List[str] = []
+    doc = None
+    try:
+        doc = _pymupdf.open(stream=pdf_bytes, filetype="pdf")
+        page_count = min(len(doc), max_pages)
+        zoom = dpi / 72.0
+        mat = _pymupdf.Matrix(zoom, zoom)
+        for idx in range(page_count):
+            pix = doc[idx].get_pixmap(matrix=mat, alpha=False)
+            jpeg_bytes = pix.tobytes("jpeg", jpg_quality=82)
+            b64 = base64.b64encode(jpeg_bytes).decode("ascii")
+            uris.append(f"data:image/jpeg;base64,{b64}")
+    except Exception:
+        return []
+    finally:
+        if doc is not None:
+            try:
+                doc.close()
+            except Exception:
+                pass
+    return uris
 
 
 def compute_benchmarks(venues: Dict[str, dict]) -> Dict[str, Dict[str, float]]:
@@ -418,10 +459,8 @@ class AsyncValueMenuProcessor:
         self.ai = ai_client
         self.fetcher = fetcher or AsyncWebsiteFetcher()
 
-    async def _fetch_pdf_text(self, url: str) -> Optional[str]:
-        """Download a PDF menu and extract readable text via pypdf."""
-        if _PdfReader is None:
-            return None
+    async def _fetch_pdf_bytes(self, url: str) -> Optional[bytes]:
+        """Download raw PDF bytes safely with size cap."""
         try:
             resp = await self.fetcher.client.get(
                 url,
@@ -431,25 +470,38 @@ class AsyncValueMenuProcessor:
             )
             if resp.status_code != 200 or len(resp.content) < 500 or len(resp.content) > 12_000_000:
                 return None
-            reader = _PdfReader(io.BytesIO(resp.content))
-            pages_text = [p.extract_text() or "" for p in reader.pages[:4]]
-            text = re.sub(r"\s+", " ", "\n".join(pages_text)).strip()
-            return text[:7000] if len(text) >= 120 else None
+            return resp.content
         except Exception:
             return None
+
+    async def _fetch_pdf_text(self, url: str) -> Tuple[Optional[str], Optional[bytes]]:
+        """Download a PDF menu and extract readable text via pypdf, returning (text, raw_bytes)."""
+        pdf_bytes = await self._fetch_pdf_bytes(url)
+        if not pdf_bytes:
+            return None, None
+        if _PdfReader is None:
+            return None, pdf_bytes
+        try:
+            reader = _PdfReader(io.BytesIO(pdf_bytes))
+            pages_text = [p.extract_text() or "" for p in reader.pages[:4]]
+            text = re.sub(r"\s+", " ", "\n".join(pages_text)).strip()
+            return (text[:7000] if len(text) >= 120 else None), pdf_bytes
+        except Exception:
+            return None, pdf_bytes
 
     async def _discover_menu_text(
         self,
         restaurant: Restaurant,
-    ) -> Tuple[Optional[str], Optional[str]]:
-        """Find the best food-menu page(s), PDFs, or online ordering menus with actual prices."""
+    ) -> Tuple[Optional[str], Optional[str], List[Tuple[str, bytes]], List[str]]:
+        """Find menu text plus scanned PDF bytes and menu page URLs for vision fallback."""
         base_url = (restaurant.website_url or "").strip()
         if not base_url:
-            return None, None
+            return None, None, [], []
 
         candidates: List[str] = []
         pdf_candidates: List[str] = []
         ordering_candidates: List[str] = []
+        scanned_pdfs: List[Tuple[str, bytes]] = []
 
         # 1. Fetch homepage raw HTML to discover HTML menu links, PDFs, and ordering portals
         home_html = await self.fetcher.afetch(base_url, use_cache=True)
@@ -477,11 +529,13 @@ class AsyncValueMenuProcessor:
         best_text: str = ""
         best_prices: int = 0
         hh_text: str = ""
+        image_probe_urls: List[str] = []
 
         # Check HTML menu candidates (and also collect any PDF/ordering links inside /menu pages)
         for url in candidates[:4]:
             raw_html = await self.fetcher.afetch(url, use_cache=True)
             if raw_html:
+                image_probe_urls.append(url)
                 for pu in extract_pdf_menu_links(raw_html, url, limit=2):
                     if pu not in pdf_candidates:
                         pdf_candidates.append(pu)
@@ -524,14 +578,15 @@ class AsyncValueMenuProcessor:
 
         if best_prices < 5:
             for purl in pdf_candidates[:2]:
-                ptext = await self._fetch_pdf_text(purl)
-                if not ptext:
-                    continue
-                pprices = count_price_mentions(ptext)
-                if pprices > best_prices:
+                ptext, pbytes = await self._fetch_pdf_text(purl)
+                pprices = count_price_mentions(ptext or "")
+                if ptext and pprices > best_prices:
                     best_prices = pprices
                     best_text = ptext
                     best_url = purl
+                elif pbytes and pprices < 3:
+                    # Scanned or vectorized image PDF — keep bytes for vision OCR fallback
+                    scanned_pdfs.append((purl, pbytes))
                 if best_prices >= 10:
                     break
 
@@ -545,79 +600,145 @@ class AsyncValueMenuProcessor:
 
         if not best_text or best_prices < 2:
             if hh_text and count_price_mentions(hh_text) >= 2:
-                return restaurant.menu_url or base_url, hh_text
-            return None, None
+                return restaurant.menu_url or base_url, hh_text, scanned_pdfs, image_probe_urls
+            return None, None, scanned_pdfs, image_probe_urls
 
         combined = best_text[:6500]
         if hh_text:
             combined = f"{combined}\n\n--- HAPPY HOUR MENU ---\n{hh_text}"
-        return best_url, combined
+        return best_url, combined, scanned_pdfs, image_probe_urls
 
-    async def process(self, restaurant: Restaurant) -> Optional[dict]:
-        """Parse and verify meal pricing + key dishes for a single restaurant."""
-        if not restaurant.website_url:
+    async def _extract_via_vision(
+        self,
+        restaurant: Restaurant,
+        image_uris: List[str],
+        source_url: str,
+    ) -> Optional[dict]:
+        """Run vision AI extraction on menu images or rendered scanned PDF pages."""
+        if not image_uris or not hasattr(self.ai, "acomplete_with_images"):
             return None
-
-        menu_url, text = await self._discover_menu_text(restaurant)
-        if not text:
-            return None
-
         try:
-            prompt = format_value_menu_prompt(
+            vision_prompt = format_value_menu_image_prompt(
                 restaurant_name=restaurant.restaurant_name,
-                text=text,
                 price_level=restaurant.price_level or None,
                 happy_hour_times=restaurant.happy_hour_times or None,
                 generative_summary=restaurant.generative_summary or None,
             )
-            raw = await self.ai.acomplete(
-                prompt=prompt,
+            raw = await self.ai.acomplete_with_images(
+                prompt=vision_prompt,
+                image_urls=image_uris[:3],
                 system=(
-                    "You are a strict restaurant menu analyst. Extract ONLY dishes "
-                    "and exact dollar prices explicitly present in the provided menu text. "
-                    "Return valid JSON only."
+                    "You are a strict restaurant menu vision analyst. Extract ONLY dishes "
+                    "and exact dollar prices clearly readable in the image(s). Return JSON only."
                 ),
                 temperature=0.05,
             )
             parsed = parse_value_menu_response(raw)
-        except Exception as exc:
-            try:
-                print(f"  [ERR] {restaurant.restaurant_name}: {exc}")
-            except UnicodeEncodeError:
-                print(f"  [ERR] <Unicode>: {exc}")
+        except Exception:
             return None
 
-        # Ground-truth verification: keep ONLY dishes whose name & price appear in text
-        verified_dishes = [
-            d for d in parsed["key_dishes"]
-            if dish_grounded_in_text(d["name"], d["price"], text)
-        ]
-
+        dishes = parsed["key_dishes"]
         meal_price = parsed["meal_price_usd"]
         hh_meal_price = parsed["hh_meal_price_usd"]
-
-        # If meal_price wasn't returned directly, derive from verified all_day/lunch dishes
         if meal_price is None:
-            reg_prices = [d["price"] for d in verified_dishes if d["window"] != "happy_hour" and d["price"] >= 8.0]
+            reg_prices = [d["price"] for d in dishes if d["window"] != "happy_hour" and d["price"] >= 8.0]
             if reg_prices:
                 meal_price = round(statistics.median(reg_prices), 2)
-
-        # Require at least one real meal price AND at least one verified dish
-        if (meal_price is None and hh_meal_price is None) or not verified_dishes:
+        if (meal_price is None and hh_meal_price is None) or not dishes:
             return None
 
         tier = parsed["dining_tier"] or infer_fallback_tier(restaurant.price_level, meal_price)
-
         return sanitize_value_record({
             "place_id": (restaurant.place_id or "").strip(),
             "restaurant_name": restaurant.restaurant_name,
             "dining_tier": tier,
             "meal_price_usd": meal_price,
             "hh_meal_price_usd": hh_meal_price,
-            "menu_source_url": menu_url or restaurant.website_url,
+            "menu_source_url": source_url or restaurant.website_url,
             "freshness_date": date.today().isoformat(),
-            "key_dishes": verified_dishes,
+            "key_dishes": dishes,
         })
+
+    async def process(self, restaurant: Restaurant) -> Optional[dict]:
+        """Parse and verify meal pricing + key dishes (text first, then PDF/image vision fallback)."""
+        if not restaurant.website_url:
+            return None
+
+        menu_url, text, scanned_pdfs, image_probe_urls = await self._discover_menu_text(restaurant)
+
+        if text:
+            try:
+                prompt = format_value_menu_prompt(
+                    restaurant_name=restaurant.restaurant_name,
+                    text=text,
+                    price_level=restaurant.price_level or None,
+                    happy_hour_times=restaurant.happy_hour_times or None,
+                    generative_summary=restaurant.generative_summary or None,
+                )
+                raw = await self.ai.acomplete(
+                    prompt=prompt,
+                    system=(
+                        "You are a strict restaurant menu analyst. Extract ONLY dishes "
+                        "and exact dollar prices explicitly present in the provided menu text. "
+                        "Return valid JSON only."
+                    ),
+                    temperature=0.05,
+                )
+                parsed = parse_value_menu_response(raw)
+            except Exception as exc:
+                try:
+                    print(f"  [ERR] {restaurant.restaurant_name}: {exc}")
+                except UnicodeEncodeError:
+                    print(f"  [ERR] <Unicode>: {exc}")
+                parsed = None
+
+            if parsed:
+                verified_dishes = [
+                    d for d in parsed["key_dishes"]
+                    if dish_grounded_in_text(d["name"], d["price"], text)
+                ]
+                meal_price = parsed["meal_price_usd"]
+                hh_meal_price = parsed["hh_meal_price_usd"]
+                if meal_price is None:
+                    reg_prices = [
+                        d["price"] for d in verified_dishes
+                        if d["window"] != "happy_hour" and d["price"] >= 8.0
+                    ]
+                    if reg_prices:
+                        meal_price = round(statistics.median(reg_prices), 2)
+                if (meal_price is not None or hh_meal_price is not None) and verified_dishes:
+                    tier = parsed["dining_tier"] or infer_fallback_tier(restaurant.price_level, meal_price)
+                    record = sanitize_value_record({
+                        "place_id": (restaurant.place_id or "").strip(),
+                        "restaurant_name": restaurant.restaurant_name,
+                        "dining_tier": tier,
+                        "meal_price_usd": meal_price,
+                        "hh_meal_price_usd": hh_meal_price,
+                        "menu_source_url": menu_url or restaurant.website_url,
+                        "freshness_date": date.today().isoformat(),
+                        "key_dishes": verified_dishes,
+                    })
+                    if record:
+                        return record
+
+        # Vision fallback 1: scanned/vectorized menu PDFs (rendered via pymupdf)
+        for purl, pbytes in scanned_pdfs[:1]:
+            pdf_uris = render_pdf_pages_to_data_uris(pbytes, max_pages=2)
+            if pdf_uris:
+                record = await self._extract_via_vision(restaurant, pdf_uris, purl)
+                if record:
+                    return record
+
+        # Vision fallback 2: image-only menu pages (consistent with AsyncMenuProcessor)
+        if hasattr(self.fetcher, "afetch_menu_images"):
+            for iurl in image_probe_urls[:2]:
+                img_urls = await self.fetcher.afetch_menu_images(iurl)
+                if img_urls:
+                    record = await self._extract_via_vision(restaurant, img_urls, iurl)
+                    if record:
+                        return record
+
+        return None
 
     async def process_batch(
         self,
