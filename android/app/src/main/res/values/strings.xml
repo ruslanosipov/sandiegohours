@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">SD Hours</string>
+    <string name="offline_title">Can\'t reach San Diego Hours</string>
+    <string name="offline_subtitle">Check your connection and tap retry to load menus and map pins.</string>
+    <string name="retry">Retry</string>
+</resources>
