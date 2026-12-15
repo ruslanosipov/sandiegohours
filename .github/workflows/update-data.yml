@@ -2,8 +2,13 @@ name: Update Data & Deploy Site
 
 on:
   schedule:
-    - cron: '0 10 * * 1'  # Every Monday at 2:00 AM PST (10:00 UTC)
+    - cron: '0 10 * * 1'  # Every Monday at 2:00 AM PST (10:00 UTC); Google Places discovery gated to 1st Monday/month
   workflow_dispatch:      # Manual trigger button
+    inputs:
+      run_google_fetch:
+        description: 'Run Google Places discovery (uses Place Details quota; normally monthly on 1st Monday)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -44,23 +49,43 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/google_api
-          key: google-api-${{ runner.os }}-${{ hashFiles('public/happy_hours.csv') }}
-          restore-keys: google-api-${{ runner.os }}-
+          key: google-api-${{ runner.os }}-v2-${{ github.run_id }}
+          restore-keys: |
+            google-api-${{ runner.os }}-v2-
+            google-api-${{ runner.os }}-
 
       - name: Restore website cache
         uses: actions/cache@v6
         with:
           path: .cache/websites
-          key: websites-${{ runner.os }}-${{ hashFiles('public/happy_hours.csv') }}
-          restore-keys: websites-${{ runner.os }}-
+          key: websites-${{ runner.os }}-v2-${{ github.run_id }}
+          restore-keys: |
+            websites-${{ runner.os }}-v2-
+            websites-${{ runner.os }}-
 
-      - name: Fetch restaurants by neighborhood
+      - name: Gate monthly Google Places discovery (stay inside free tier)
+        id: google_gate
+        run: |
+          DAY=$(date -u +%-d)
+          if [[ "${{ github.event.inputs.run_google_fetch }}" == "true" ]]; then
+            echo "run_fetch=true" >> $GITHUB_OUTPUT
+            echo "Manual override: running Google Places discovery (capped at 150 Place Details)."
+          elif [[ "${{ github.event_name }}" == "schedule" && "$DAY" -le 7 ]]; then
+            echo "run_fetch=true" >> $GITHUB_OUTPUT
+            echo "First Monday of month (day=$DAY): running monthly Google Places discovery (capped at 150 Place Details)."
+          else
+            echo "run_fetch=false" >> $GITHUB_OUTPUT
+            echo "Skipping Google Places discovery (runs monthly on 1st Monday to stay inside Google free tier)."
+          fi
+
+      - name: Fetch restaurants by neighborhood (monthly, capped <= 150 Place Details)
+        if: steps.google_gate.outputs.run_fetch == 'true'
         env:
           PYTHONPATH: ${{ github.workspace }}/scripts
           GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
         run: |
           cd scripts
-          python orchestrator.py --areas downtown north_park south_park normal_heights university_heights bankers_hill hillcrest little_italy gaslamp kensington_talmadge little_saigon mission_valley clairemont convoy ocean_beach --fetch-only
+          python orchestrator.py --areas downtown north_park south_park normal_heights university_heights bankers_hill hillcrest little_italy gaslamp kensington_talmadge little_saigon mission_valley clairemont convoy ocean_beach --stale-days 120 --max-new-places 150 --fetch-only
 
       - name: Parse happy hours from websites
         env:
@@ -94,7 +119,9 @@ jobs:
           if [[ -n $(git status --porcelain public/) ]]; then
             git add public/*.csv public/value_menus.json
             git commit -m "chore: refresh happy hour & value dining data [$(date +%Y-%m-%d)]"
-            git push
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
             echo "changes=true" >> $GITHUB_OUTPUT
           else
             echo "changes=false" >> $GITHUB_OUTPUT

@@ -302,3 +302,40 @@ def test_sanitize_drops_boba_drinks_and_scales_single_unit_bao_nigiri():
     assert cleaned is not None
     assert [d["name"] for d in cleaned["key_dishes"]] == ["Pork Belly Bao"]
     assert cleaned["meal_price_usd"] == 13.5  # 3x single bao for a full meal
+
+
+def test_orchestrator_forwards_max_new_places_budget_cap(monkeypatch, tmp_path):
+    import asyncio
+    import orchestrator
+    from storage import CSVManager
+
+    captured = {}
+
+    class FakeFetcher:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def fetch_restaurants(self, grid_cells=None, max_results=200, skip_place_ids=None):
+            captured["max_results"] = max_results
+            return []
+
+    monkeypatch.setattr(orchestrator, "AsyncGooglePlacesFetcher", FakeFetcher)
+    monkeypatch.setattr(orchestrator, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(orchestrator, "CACHE_DIR", tmp_path / "cache")
+
+    storage = CSVManager(tmp_path)
+    asyncio.run(
+        orchestrator.async_step_fetch_restaurants(
+            storage,
+            grid_cells=["cell1"],
+            stale_days=120,
+            max_new_places=150,
+        )
+    )
+    assert captured["max_results"] == 150

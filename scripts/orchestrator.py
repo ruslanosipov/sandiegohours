@@ -164,6 +164,7 @@ async def async_step_fetch_restaurants(
     grid_cells: list = None,
     stale_days: int = 0,
     invalidate_cache: bool = False,
+    max_new_places: int = 200,
 ) -> list:
     """Fetch restaurants using async Google Places API."""
     print_step("Fetch Restaurants from Google Places (Async)")
@@ -196,7 +197,7 @@ async def async_step_fetch_restaurants(
         ) as fetcher:
             restaurants = await fetcher.fetch_restaurants(
                 grid_cells=grid_cells,
-                max_results=1500 if grid_cells else 200,
+                max_results=max_new_places,
                 skip_place_ids=skip_place_ids,
             )
 
@@ -399,6 +400,7 @@ async def run_pipeline_async(
     fetch_only: bool = False,
     stale_days: int = 0,
     invalidate_cache: bool = False,
+    max_new_places: int = 200,
 ):
     """Run the full async processing pipeline."""
     storage = CSVManager(DATA_DIR)
@@ -425,6 +427,7 @@ async def run_pipeline_async(
                 grid_cells=grid_cells,
                 stale_days=stale_days,
                 invalidate_cache=invalidate_cache,
+                max_new_places=max_new_places,
             )
             if fetch_only:
                 print(f"\n{GREEN}Fetch-only complete. {len(restaurants)} restaurants in CSV.{RESET}")
@@ -514,6 +517,12 @@ def main():
         help='Skip re-fetching Place Details for restaurants fresher than N days (default: 30)'
     )
     parser.add_argument(
+        '--max-new-places',
+        type=int,
+        default=200,
+        help='Cap Place Details API calls per run to stay inside Google free tier (default: 200)'
+    )
+    parser.add_argument(
         '--invalidate-cache',
         action='store_true',
         help='Clear Google API cache before fetching'
@@ -571,6 +580,7 @@ def main():
             fetch_only=args.fetch_only,
             stale_days=args.stale_days,
             invalidate_cache=args.invalidate_cache,
+            max_new_places=args.max_new_places,
         ))
     elif args.resume:
         asyncio.run(run_pipeline_async(resume=True, stale_days=args.stale_days))
