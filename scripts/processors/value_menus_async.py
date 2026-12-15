@@ -91,12 +91,18 @@ _STOP_WORDS = {
 }
 
 
+_PROMPT_ECHO_RE = re.compile(
+    r'\$6\s+(?:beers?|drafts?)\b.*\$8\s+cocktails?\b',
+    re.IGNORECASE,
+)
+
+
 def is_prompt_echo_summary(summary: str) -> bool:
     """Detect legacy vision-prompt template leakage in menu_data.csv."""
     if not summary:
         return False
     norm = re.sub(r"\s+", " ", summary.strip().lower())
-    return any(sig in norm for sig in _PROMPT_ECHO_SIGNATURES)
+    return any(sig in norm for sig in _PROMPT_ECHO_SIGNATURES) or bool(_PROMPT_ECHO_RE.search(norm))
 
 
 def count_price_mentions(text: str) -> int:

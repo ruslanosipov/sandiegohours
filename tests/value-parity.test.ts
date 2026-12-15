@@ -120,4 +120,52 @@ describe('value-parity engine', () => {
     expect(bm.casual).toBe(22);
     expect(bm.upscale).toBe(40); // default fallback
   });
+
+  it('computes tier-aware All-In (7.75% SD tax + 18% sit-down / 10% quick tip) prices', async () => {
+    const mod = await import('@/lib/value-parity');
+    expect(mod.computeAllInPrice(14, 'casual')).toBeCloseTo(17.61, 1);
+    expect(mod.computeAllInPrice(14, 'quick')).toBeCloseTo(16.49, 1);
+    expect(mod.computeAllInPrice(40, 'upscale')).toBeCloseTo(50.3, 1);
+  });
+
+  it('demotes ended HH-only spots below available All-Day meals and caps $$ venues under $28 to casual', () => {
+    const endedHhOnly = makePlace({
+      restaurant_name: 'Coin-Op',
+      rating: '4.4',
+      review_count: '1200',
+      happy_hour_times: 'Monday: 3:00 PM - 5:00 PM',
+      value_menu: {
+        dining_tier: 'casual',
+        meal_price_usd: null,
+        hh_meal_price_usd: 10,
+        key_dishes: [{ name: 'Pizza Pie', price: 10, window: 'happy_hour' }],
+      },
+    });
+    const allDayHero = makePlace({
+      restaurant_name: 'Working Class',
+      rating: '4.6',
+      review_count: '900',
+      value_menu: {
+        dining_tier: 'casual',
+        meal_price_usd: 14,
+        hh_meal_price_usd: null,
+        key_dishes: [{ name: 'Working Class Burger', price: 12, window: 'all_day' }],
+      },
+    });
+    const evalEnded = evaluateMealValue(endedHhOnly, false);
+    const evalAllDay = evaluateMealValue(allDayHero, false);
+    expect(evalEnded.isHhPriceInactive).toBe(true);
+    expect(evalAllDay.internalRank).toBeGreaterThan(evalEnded.internalRank);
+
+    const moderateVenue = makePlace({
+      restaurant_name: 'Vincenzo Cucina',
+      price_level: 'PRICE_LEVEL_MODERATE',
+      value_menu: {
+        dining_tier: 'upscale',
+        meal_price_usd: 18,
+        key_dishes: [{ name: 'Breakfast', price: 18, window: 'all_day' }],
+      },
+    });
+    expect(evaluateMealValue(moderateVenue, false).tier).toBe('casual');
+  });
 });

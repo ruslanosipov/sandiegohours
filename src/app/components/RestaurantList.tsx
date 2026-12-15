@@ -13,9 +13,12 @@ import {
 import { formatDistance } from "@/lib/distance-utils";
 import {
   DEFAULT_TIER_BENCHMARKS,
+  PriceDisplayMode,
+  computeAllInPrice,
   evaluateMealValue,
   formatDishPrice,
   formatMealBadgePrice,
+  getTipPercent,
 } from "@/lib/value-parity";
 
 interface RestaurantListProps {
@@ -23,6 +26,7 @@ interface RestaurantListProps {
   selectedDateTime: Date;
   selectedDay: string;
   tierBenchmarks?: TierBenchmarks;
+  priceMode?: PriceDisplayMode;
   onPlaceClick?: (index: number) => void;
 }
 
@@ -37,8 +41,9 @@ function formatSource(source: string): string {
 function simplifyAddress(address: string): string {
   if (!address) return "";
   return address
-    .replace(/,\s*San Diego,?\s*(CA)?\s*\d{5}(-\d{4})?/i, "")
+    .replace(/,\s*San Diego,?\s*(CA)?\s*\d{5}(-\d{4})?(,\s*USA)?/i, "")
     .replace(/,\s*CA\s*$/i, "")
+    .replace(/,\s*USA\s*$/i, "")
     .trim();
 }
 
@@ -67,6 +72,7 @@ export default function RestaurantList({
   selectedDateTime,
   selectedDay,
   tierBenchmarks = DEFAULT_TIER_BENCHMARKS,
+  priceMode = "all_in",
   onPlaceClick,
 }: RestaurantListProps) {
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
@@ -102,11 +108,29 @@ export default function RestaurantList({
         const vm = restaurant.value_menu;
         const compareKey = `${restaurant.restaurant_name}__compare`;
         const isCompareOpen = expandedSections.has(compareKey);
+        const isAllIn = priceMode === "all_in";
+        const tipPct = getTipPercent(valueEval.tier);
+
+        const toDisplayPrice = (menuPrice: number | null) =>
+          menuPrice === null ? null : isAllIn ? computeAllInPrice(menuPrice, valueEval.tier) : menuPrice;
+
+        const displayEffective = toDisplayPrice(valueEval.effectiveMealPrice);
+        const displayAllDay = toDisplayPrice(valueEval.allDayMealPrice);
+        const displayHh = toDisplayPrice(valueEval.hhMealPrice);
+        const displayExpected = isAllIn
+          ? Math.round(computeAllInPrice(valueEval.expectedPrice, valueEval.tier))
+          : valueEval.expectedPrice;
+        const displaySavings =
+          displayEffective !== null ? Math.round(displayExpected - displayEffective) : null;
+        const taxTipExtra =
+          valueEval.effectiveMealPrice !== null && displayEffective !== null
+            ? Math.max(0, displayEffective - valueEval.effectiveMealPrice)
+            : 0;
 
         const maxBarPrice = Math.max(
-          valueEval.expectedPrice,
-          valueEval.allDayMealPrice ?? 0,
-          valueEval.hhMealPrice ?? 0,
+          displayExpected,
+          displayAllDay ?? 0,
+          displayHh ?? 0,
           1,
         );
 
@@ -138,24 +162,45 @@ export default function RestaurantList({
                 )}
 
                 <div className="flex flex-col items-end shrink-0 gap-1">
-                  {valueEval.hasValueData && valueEval.effectiveMealPrice !== null && (
-                    <span
-                      data-testid="meal-price-badge"
-                      className={`inline-flex items-baseline gap-0.5 px-2.5 py-0.5 rounded-md font-bold text-xs whitespace-nowrap ${
-                        valueEval.isUsingHhPrice
-                          ? "bg-emerald-600 text-white"
-                          : "bg-gray-900 text-white"
-                      }`}
-                    >
-                      {formatMealBadgePrice(valueEval.effectiveMealPrice)}{" "}
+                  {valueEval.hasValueData && displayEffective !== null && valueEval.effectiveMealPrice !== null && (
+                    <div className="flex flex-col items-end">
                       <span
-                        className={`font-medium text-[10px] ${
-                          valueEval.isUsingHhPrice ? "text-emerald-100" : "text-gray-300"
+                        data-testid="meal-price-badge"
+                        className={`inline-flex items-baseline gap-0.5 px-2.5 py-0.5 rounded-md font-bold text-xs whitespace-nowrap ${
+                          valueEval.isHhPriceInactive
+                            ? "bg-gray-100 text-gray-700 border border-gray-300"
+                            : valueEval.isUsingHhPrice
+                              ? "bg-emerald-600 text-white"
+                              : "bg-gray-900 text-white"
                         }`}
                       >
-                        {valueEval.isUsingHhPrice ? "HH" : "meal"}
+                        {formatMealBadgePrice(displayEffective)}{" "}
+                        <span
+                          className={`font-medium text-[10px] ${
+                            valueEval.isHhPriceInactive
+                              ? "text-gray-500"
+                              : valueEval.isUsingHhPrice
+                                ? "text-emerald-100"
+                                : "text-gray-300"
+                          }`}
+                        >
+                          {isAllIn
+                            ? valueEval.isUsingHhPrice
+                              ? "HH all-in"
+                              : "all-in"
+                            : valueEval.isUsingHhPrice
+                              ? "HH"
+                              : "meal"}
+                        </span>
                       </span>
-                    </span>
+                      {isAllIn && (
+                        <span className="text-[10px] text-gray-500 mt-0.5 whitespace-nowrap">
+                          {valueEval.isHhPriceInactive
+                            ? `HH ended · $${Math.round(valueEval.effectiveMealPrice)} menu`
+                            : `$${Math.round(valueEval.effectiveMealPrice)} menu price`}
+                        </span>
+                      )}
+                    </div>
                   )}
 
                   {hasHH && statusLabel.text && (
@@ -219,27 +264,32 @@ export default function RestaurantList({
               )}
 
               {/* Concrete Dollar Comparison Strip */}
-              {valueEval.hasValueData && valueEval.effectiveMealPrice !== null && (
+              {valueEval.hasValueData && displayEffective !== null && valueEval.effectiveMealPrice !== null && (
                 <div className="mb-3">
                   <div
                     className={`flex items-center justify-between gap-2 text-xs rounded-md px-2.5 py-1.5 border ${
-                      valueEval.isUpscaleSteal && valueEval.isUsingHhPrice
+                      valueEval.isUpscaleSteal && valueEval.isUsingHhPrice && !valueEval.isHhPriceInactive
                         ? "bg-emerald-50/80 border-emerald-100 text-emerald-800"
                         : "bg-gray-50 border-gray-100 text-gray-700"
                     }`}
                   >
-                    {valueEval.dollarSavings !== null && valueEval.dollarSavings >= 2 ? (
-                      <span className="font-semibold text-emerald-700">
+                    {displaySavings !== null && displaySavings >= 2 ? (
+                      <span
+                        className={`font-semibold ${
+                          valueEval.isHhPriceInactive ? "text-gray-600" : "text-emerald-700"
+                        }`}
+                      >
                         {valueEval.isUpscaleSteal && valueEval.isUsingHhPrice
-                          ? `$$$ room · $${valueEval.dollarSavings} off dinner ($${valueEval.expectedPrice})`
-                          : `$${valueEval.dollarSavings} below ${
+                          ? `$$$ room · $${displaySavings} off dinner ($${displayExpected}${isAllIn ? " all-in" : ""})`
+                          : `$${displaySavings} below ${
                               valueEval.rawRating ? `${valueEval.rawRating.toFixed(1)}★ ` : ""
-                            }area avg ($${valueEval.expectedPrice})`}
+                            }area avg ($${displayExpected}${isAllIn ? " all-in" : ""})`}
                       </span>
                     ) : (
                       <span className="font-medium text-gray-700">
-                        Est. meal {formatMealBadgePrice(valueEval.effectiveMealPrice)} · Area avg $
-                        {valueEval.expectedPrice}
+                        Est. meal {formatMealBadgePrice(displayEffective)} · Area avg $
+                        {displayExpected}
+                        {isAllIn ? " all-in" : ""}
                       </span>
                     )}
                     <button
@@ -261,45 +311,56 @@ export default function RestaurantList({
                         <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
                           Meal Cost vs. Area {valueEval.tierLabel}
                         </span>
-                        {valueEval.dollarSavings !== null && valueEval.dollarSavings > 0 && (
+                        {displaySavings !== null && displaySavings > 0 && (
                           <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                            Save ~${valueEval.dollarSavings}
+                            Save ~${displaySavings}
                           </span>
                         )}
                       </div>
 
-                      {valueEval.hhMealPrice !== null && (
+                      {isAllIn && (
+                        <p className="text-[11px] text-gray-600">
+                          Menu (~${Math.round(valueEval.effectiveMealPrice)}) + 7.75% tax &amp; {tipPct}% tip (~${taxTipExtra.toFixed(2)}) ={" "}
+                          <strong className="text-gray-900">~${Math.round(displayEffective)}</strong>
+                        </p>
+                      )}
+
+                      {displayHh !== null && (
                         <div>
                           <div className="flex justify-between text-[11px] mb-1">
-                            <span className="font-semibold text-emerald-800">Happy Hour Meal</span>
+                            <span className="font-semibold text-emerald-800">
+                              Happy Hour Meal{isAllIn ? " (all-in)" : ""}
+                            </span>
                             <span className="font-bold text-emerald-700">
-                              ~${Math.round(valueEval.hhMealPrice)}
+                              ~${Math.round(displayHh)}
                             </span>
                           </div>
                           <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                             <div
                               className="h-full bg-emerald-600 rounded-full"
                               style={{
-                                width: `${Math.min(100, Math.round((valueEval.hhMealPrice / maxBarPrice) * 100))}%`,
+                                width: `${Math.min(100, Math.round((displayHh / maxBarPrice) * 100))}%`,
                               }}
                             />
                           </div>
                         </div>
                       )}
 
-                      {valueEval.allDayMealPrice !== null && (
+                      {displayAllDay !== null && (
                         <div>
                           <div className="flex justify-between text-[11px] mb-1">
-                            <span className="font-semibold text-gray-800">Regular Entrée Median</span>
+                            <span className="font-semibold text-gray-800">
+                              Regular Entrée Median{isAllIn ? " (all-in)" : ""}
+                            </span>
                             <span className="font-bold text-gray-900">
-                              ~${Math.round(valueEval.allDayMealPrice)}
+                              ~${Math.round(displayAllDay)}
                             </span>
                           </div>
                           <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                             <div
                               className="h-full bg-amber-500 rounded-full"
                               style={{
-                                width: `${Math.min(100, Math.round((valueEval.allDayMealPrice / maxBarPrice) * 100))}%`,
+                                width: `${Math.min(100, Math.round((displayAllDay / maxBarPrice) * 100))}%`,
                               }}
                             />
                           </div>
@@ -311,16 +372,17 @@ export default function RestaurantList({
                           <span className="font-medium text-gray-500">
                             Typical {valueEval.rawRating ? `${valueEval.rawRating.toFixed(1)}★ ` : ""}
                             {valueEval.tierLabel}
+                            {isAllIn ? " (all-in)" : ""}
                           </span>
                           <span className="font-semibold text-gray-500">
-                            ${valueEval.expectedPrice}
+                            ${displayExpected}
                           </span>
                         </div>
                         <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-slate-400 rounded-full"
                             style={{
-                              width: `${Math.min(100, Math.round((valueEval.expectedPrice / maxBarPrice) * 100))}%`,
+                              width: `${Math.min(100, Math.round((displayExpected / maxBarPrice) * 100))}%`,
                             }}
                           />
                         </div>
@@ -348,7 +410,8 @@ export default function RestaurantList({
                           : "text-amber-900"
                       }`}
                     >
-                      Best-Value Dishes
+                      Best-Value Dishes{" "}
+                      <span className="font-normal normal-case opacity-75">(menu $)</span>
                     </h4>
                     {(vm.menu_source_url || restaurant.website_url) && (
                       <a

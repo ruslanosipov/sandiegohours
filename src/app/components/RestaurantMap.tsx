@@ -5,6 +5,8 @@ import { HappyHourPlace, TierBenchmarks } from "@/types/happy-hour";
 import { hasHappyHour, isHappyHourActive } from "@/lib/happy-hour-utils";
 import {
   DEFAULT_TIER_BENCHMARKS,
+  PriceDisplayMode,
+  computeAllInPrice,
   evaluateMealValue,
   formatDishPrice,
   formatMealBadgePrice,
@@ -15,6 +17,7 @@ interface RestaurantMapProps {
   selectedDateTime: Date;
   userLocation: { lat: number; lng: number } | null;
   tierBenchmarks?: TierBenchmarks;
+  priceMode?: PriceDisplayMode;
   onMarkerClick: (index: number) => void;
   isVisible: boolean;
 }
@@ -34,8 +37,9 @@ interface MapPoint {
   index: number;
   restaurant: HappyHourPlace;
   isActive: boolean;
-  effectiveMealPrice: number | null;
+  displayMealPrice: number | null;
   isUsingHhPrice: boolean;
+  isHhPriceInactive: boolean;
 }
 
 const MIN_CLUSTER_ZOOM = 15; // disable clustering above this zoom
@@ -100,9 +104,11 @@ function renderMarkers(
   layerGroup: any,
   restaurants: HappyHourPlace[],
   selectedDateTime: Date,
-  tierBenchmarks: TierBenchmarks
+  tierBenchmarks: TierBenchmarks,
+  priceMode: PriceDisplayMode
 ) {
   layerGroup.clearLayers();
+  const isAllIn = priceMode === "all_in";
 
   const points: MapPoint[] = [];
   restaurants.forEach((restaurant, index) => {
@@ -112,14 +118,21 @@ function renderMarkers(
       const hasHH = hasHappyHour(restaurant);
       const isActive = hasHH && isHappyHourActive(restaurant.happy_hour_times, selectedDateTime);
       const valueEval = evaluateMealValue(restaurant, isActive, tierBenchmarks);
+      const displayMealPrice =
+        valueEval.hasValueData && valueEval.effectiveMealPrice !== null
+          ? isAllIn
+            ? computeAllInPrice(valueEval.effectiveMealPrice, valueEval.tier)
+            : valueEval.effectiveMealPrice
+          : null;
       points.push({
         lat,
         lng,
         index,
         restaurant,
         isActive,
-        effectiveMealPrice: valueEval.hasValueData ? valueEval.effectiveMealPrice : null,
+        displayMealPrice,
         isUsingHhPrice: valueEval.isUsingHhPrice,
+        isHhPriceInactive: valueEval.isHhPriceInactive,
       });
     }
   });
@@ -132,9 +145,13 @@ function renderMarkers(
       const hasHH = hasHappyHour(point.restaurant);
 
       let icon;
-      if (point.effectiveMealPrice !== null) {
-        const rounded = Math.round(point.effectiveMealPrice);
-        const pinVariant = point.isActive ? "hh-active" : "value-meal";
+      if (point.displayMealPrice !== null) {
+        const rounded = Math.round(point.displayMealPrice);
+        const pinVariant = point.isHhPriceInactive
+          ? "hh-inactive"
+          : point.isActive
+            ? "hh-active"
+            : "value-meal";
         icon = L.divIcon({
           className: `price-marker ${pinVariant}`,
           html: `<div class="price-pin">$${rounded}</div>`,
@@ -166,11 +183,18 @@ function renderMarkers(
               .join("")}</div>`
           : "";
 
+      const mealLabel = isAllIn
+        ? point.isUsingHhPrice
+          ? "HH all-in"
+          : "all-in"
+        : point.isUsingHhPrice
+          ? "HH"
+          : "meal";
       const mealBadgeHtml =
-        point.effectiveMealPrice !== null
-          ? `<span class="popup-meal-badge ${point.isUsingHhPrice ? "hh" : ""}">${escapeHtml(
-              formatMealBadgePrice(point.effectiveMealPrice)
-            )} ${point.isUsingHhPrice ? "HH" : "meal"}</span>`
+        point.displayMealPrice !== null
+          ? `<span class="popup-meal-badge ${point.isUsingHhPrice && !point.isHhPriceInactive ? "hh" : ""}">${escapeHtml(
+              formatMealBadgePrice(point.displayMealPrice)
+            )} ${mealLabel}</span>`
           : "";
 
       const popupHtml = `
@@ -228,6 +252,7 @@ export default function RestaurantMap({
   selectedDateTime,
   userLocation,
   tierBenchmarks = DEFAULT_TIER_BENCHMARKS,
+  priceMode = "all_in",
   onMarkerClick,
   isVisible,
 }: RestaurantMapProps) {
@@ -240,10 +265,12 @@ export default function RestaurantMap({
   const restaurantsRef = useRef(restaurants);
   const selectedDateTimeRef = useRef(selectedDateTime);
   const tierBenchmarksRef = useRef(tierBenchmarks);
+  const priceModeRef = useRef(priceMode);
   onMarkerClickRef.current = onMarkerClick;
   restaurantsRef.current = restaurants;
   selectedDateTimeRef.current = selectedDateTime;
   tierBenchmarksRef.current = tierBenchmarks;
+  priceModeRef.current = priceMode;
 
   const hasAnyPricePins = useMemo(
     () => restaurants.some((r) => Boolean(r.value_menu && r.value_menu.key_dishes.length > 0)),
@@ -286,7 +313,8 @@ export default function RestaurantMap({
         layerGroup,
         restaurantsRef.current,
         selectedDateTimeRef.current,
-        tierBenchmarksRef.current
+        tierBenchmarksRef.current,
+        priceModeRef.current
       );
       fitToBounds(map, restaurantsRef.current);
 
@@ -301,7 +329,8 @@ export default function RestaurantMap({
           latestLayerGroup,
           restaurantsRef.current,
           selectedDateTimeRef.current,
-          tierBenchmarksRef.current
+          tierBenchmarksRef.current,
+          priceModeRef.current
         );
       });
     };
@@ -328,15 +357,15 @@ export default function RestaurantMap({
     };
   }, [isVisible]);
 
-  // Update markers when restaurants or time changes
+  // Update markers when restaurants, time, or price mode changes
   useEffect(() => {
     const map = mapInstanceRef.current;
     const layerGroup = layerGroupRef.current;
     const L = LRef.current;
     if (!map || !layerGroup || !L) return;
 
-    renderMarkers(L, map, layerGroup, restaurants, selectedDateTime, tierBenchmarks);
-  }, [restaurants, selectedDateTime, tierBenchmarks]);
+    renderMarkers(L, map, layerGroup, restaurants, selectedDateTime, tierBenchmarks, priceMode);
+  }, [restaurants, selectedDateTime, tierBenchmarks, priceMode]);
 
   // Invalidate size when visibility changes to visible
   useEffect(() => {
@@ -397,15 +426,18 @@ export default function RestaurantMap({
       />
       {hasAnyPricePins && (
         <div className="absolute top-3 right-3 z-[400] bg-white/95 backdrop-blur-xs border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-1 pointer-events-none">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+            {priceMode === "all_in" ? "All-In $ (tax+tip)" : "Menu $ (pre-tax)"}
+          </div>
           <div className="flex items-center gap-1.5">
             <span className="px-1.5 py-0 rounded-full bg-emerald-600 text-white font-bold text-[10px]">
-              $15
+              {priceMode === "all_in" ? "$19" : "$15"}
             </span>
             <span className="font-medium text-gray-700">HH Active Now</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="px-1.5 py-0 rounded-full bg-white text-gray-900 border border-amber-500 font-bold text-[10px]">
-              $14
+              {priceMode === "all_in" ? "$18" : "$14"}
             </span>
             <span className="font-medium text-gray-700">All-Day Meal</span>
           </div>

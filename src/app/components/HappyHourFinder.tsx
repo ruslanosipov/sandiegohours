@@ -7,6 +7,8 @@ import { hasHappyHour, isHappyHourActive } from "@/lib/happy-hour-utils";
 import { sortByDistance } from "@/lib/distance-utils";
 import {
   DEFAULT_TIER_BENCHMARKS,
+  PriceDisplayMode,
+  computeAllInPrice,
   evaluateMealValue,
 } from "@/lib/value-parity";
 import {
@@ -60,6 +62,7 @@ export default function HappyHourFinder({
   const [selectedTime, setSelectedTime] = useState<string>("12:00");
   const [showHasHappyHour, setShowHasHappyHour] = useState(initialMode === "happy_hour");
   const [showHappyHourNow, setShowHappyHourNow] = useState(false);
+  const [priceMode, setPriceMode] = useState<PriceDisplayMode>("all_in");
   const [maxMealPrice, setMaxMealPrice] = useState<number | null>(null);
   const [tierFilter, setTierFilter] = useState<TierFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -272,7 +275,12 @@ export default function HappyHourFinder({
         if (showHappyHourNow && !isActive) return false;
 
         if (maxMealPrice !== null) {
-          if (valueEval.effectiveMealPrice === null || valueEval.effectiveMealPrice > maxMealPrice) {
+          if (valueEval.effectiveMealPrice === null) return false;
+          const comparedPrice =
+            priceMode === "all_in"
+              ? computeAllInPrice(valueEval.effectiveMealPrice, valueEval.tier)
+              : valueEval.effectiveMealPrice;
+          if (comparedPrice > maxMealPrice) {
             return false;
           }
         }
@@ -320,6 +328,7 @@ export default function HappyHourFinder({
     showHasHappyHour,
     showHappyHourNow,
     maxMealPrice,
+    priceMode,
     tierFilter,
     sortBy,
     userLocation,
@@ -421,11 +430,11 @@ export default function HappyHourFinder({
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 sm:space-y-6">
       {/* Mode Switcher + Search & Filters */}
-      <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-4">
-        {/* Top Row: Segmented Mode Switcher */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-gray-50 border border-gray-200 rounded-xl p-2.5 sm:p-4 space-y-2.5 sm:space-y-3">
+        {/* Top Row: Segmented Mode Switcher + All-In $ / Menu $ Toggle */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div
             role="tablist"
             aria-label="Browse mode"
@@ -472,10 +481,43 @@ export default function HappyHourFinder({
             </button>
           </div>
 
-          {mode === "value" && (
-            <div className="text-xs text-gray-500">
-              Area sit-down median:{" "}
-              <strong className="text-gray-900">${tierBenchmarks.casual}</strong> · 4.2★+ quality floor
+          {mode !== "happy_hour" && valueMealCount > 0 && (
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              <span className="text-[11px] text-gray-500">
+                {priceMode === "all_in"
+                  ? "Includes 7.75% tax + 18% tip (10% counter)"
+                  : "Pre-tax menu prices"}
+              </span>
+              <div
+                role="group"
+                aria-label="Price display"
+                className="inline-flex bg-gray-200/80 p-0.5 rounded-md text-[11px] font-semibold shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => setPriceMode("menu")}
+                  aria-pressed={priceMode === "menu"}
+                  className={`px-2 py-1 rounded transition-colors ${
+                    priceMode === "menu"
+                      ? "bg-gray-900 text-white shadow-xs"
+                      : "text-gray-600 hover:text-gray-900"
+                  }`}
+                >
+                  Menu $
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPriceMode("all_in")}
+                  aria-pressed={priceMode === "all_in"}
+                  className={`px-2 py-1 rounded transition-colors ${
+                    priceMode === "all_in"
+                      ? "bg-gray-900 text-white shadow-xs"
+                      : "text-gray-600 hover:text-gray-900"
+                  }`}
+                >
+                  All-In $
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -572,10 +614,10 @@ export default function HappyHourFinder({
 
         {/* Budget & Dining Tier Quick Chips (shown in Best Value & All Places modes) */}
         {mode !== "happy_hour" && valueMealCount > 0 && (
-          <div className="space-y-2 pt-3 border-t border-gray-200/70">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">
-                Meal Cap
+          <div className="space-y-2 pt-2.5 border-t border-gray-200/70">
+            <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible flex-nowrap sm:flex-wrap pb-0.5 sm:pb-0">
+              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1 shrink-0">
+                {priceMode === "all_in" ? "All-In Cap" : "Meal Cap"}
               </span>
               {BUDGET_OPTIONS.map((opt) => {
                 const active = maxMealPrice === opt.cap;
@@ -584,7 +626,7 @@ export default function HappyHourFinder({
                     key={opt.label}
                     type="button"
                     onClick={() => setMaxMealPrice(opt.cap)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
                       active
                         ? "bg-amber-100 text-amber-900 border-amber-300 font-semibold"
                         : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
@@ -596,8 +638,8 @@ export default function HappyHourFinder({
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible flex-nowrap sm:flex-wrap pb-0.5 sm:pb-0">
+              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1 shrink-0">
                 Tier
               </span>
               {(
@@ -614,7 +656,7 @@ export default function HappyHourFinder({
                     key={t.id}
                     type="button"
                     onClick={() => setTierFilter(t.id)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
                       active
                         ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
                         : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
@@ -638,8 +680,8 @@ export default function HappyHourFinder({
       />
 
       {/* Stats, Controls & Tabs */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <p className="text-sm text-gray-500">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-3">
+        <p className="text-xs sm:text-sm text-gray-500">
           Showing {sortedAndFilteredRestaurants.length}{" "}
           {sortedAndFilteredRestaurants.length === 1 ? "place" : "places"}
           {loadingExtraPlaces && " (loading all venues...)"}
@@ -652,7 +694,7 @@ export default function HappyHourFinder({
           )}
         </p>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-2">
             <label htmlFor="sort-select" className="text-sm text-gray-500">
               Sort by
@@ -753,6 +795,7 @@ export default function HappyHourFinder({
           selectedDateTime={selectedDateTime}
           selectedDay={selectedDay}
           tierBenchmarks={tierBenchmarks}
+          priceMode={priceMode}
           onPlaceClick={handlePlaceClick}
         />
       </div>
@@ -764,6 +807,7 @@ export default function HappyHourFinder({
             selectedDateTime={selectedDateTime}
             userLocation={userLocation}
             tierBenchmarks={tierBenchmarks}
+            priceMode={priceMode}
             onMarkerClick={handleMarkerClick}
             isVisible={activeTab === "map"}
           />

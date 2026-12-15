@@ -90,10 +90,10 @@ describe('Value Dining UI (real dollars, zero fake scores)', () => {
     expect(screen.getByText('Mona Lisa Italian Foods')).toBeInTheDocument();
     expect(screen.queryByText('Pricey Trap')).not.toBeInTheDocument();
 
-    // Concrete dollar meal badges shown (no fake 0-100 score badges)
+    // Concrete dollar meal badges shown (defaults to All-In $ with tax+tip; no fake 0-100 score badges)
     const badges = screen.getAllByTestId('meal-price-badge');
     expect(badges.map((b) => b.textContent?.trim())).toEqual(
-      expect.arrayContaining(['~$14 HH', '~$14 meal']),
+      expect.arrayContaining(['~$18 HH all-in', '~$16 all-in']),
     );
   });
 
@@ -120,9 +120,15 @@ describe('Value Dining UI (real dollars, zero fake scores)', () => {
   it('filters by meal price cap chip', () => {
     render(<HappyHourFinder restaurants={places} initialMode="value" />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Under $15' }));
+    // Under $20 total includes both La Puerta (~$18 all-in) and Mona Lisa (~$16 all-in)
+    fireEvent.click(screen.getByRole('button', { name: 'Under $20' }));
     expect(screen.getByText('La Puerta')).toBeInTheDocument();
     expect(screen.getByText('Mona Lisa Italian Foods')).toBeInTheDocument();
+
+    // Under $15 total filters out both (since $14 menu becomes ~$16-$18 after tax+tip)
+    fireEvent.click(screen.getByRole('button', { name: 'Under $15' }));
+    expect(screen.queryByText('La Puerta')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mona Lisa Italian Foods')).not.toBeInTheDocument();
   });
 
   it('scopes Best Value results to North Park when initialNeighborhood is north_park', () => {
@@ -162,5 +168,18 @@ describe('Value Dining UI (real dollars, zero fake scores)', () => {
     expect(screen.getByText('Working Class')).toBeInTheDocument();
     expect(screen.queryByText('La Puerta')).not.toBeInTheDocument();
     expect(screen.queryByText('Mona Lisa Italian Foods')).not.toBeInTheDocument();
+  });
+
+  it('defaults Best Value to All-In $ pricing and toggles cleanly to Menu $', () => {
+    render(<HappyHourFinder restaurants={places} initialMode="value" />);
+
+    // Default All-In $: La Puerta $14 HH (casual -> ~18 all-in), Mona Lisa $14 (quick -> ~16 all-in)
+    const allInBadges = screen.getAllByTestId('meal-price-badge').map((b) => b.textContent?.trim());
+    expect(allInBadges.some((t) => t?.includes('all-in'))).toBe(true);
+
+    // Switching to Menu $ restores pre-tax menu badges
+    fireEvent.click(screen.getByRole('button', { name: 'Menu $' }));
+    const menuBadges = screen.getAllByTestId('meal-price-badge').map((b) => b.textContent?.trim());
+    expect(menuBadges).toEqual(expect.arrayContaining(['~$14 HH', '~$14 meal']));
   });
 });

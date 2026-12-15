@@ -29,9 +29,9 @@ export default function NeighborhoodBadgeBar({
   const uncovered = NEIGHBORHOODS.filter((n) => !coveredIds.has(n.id));
 
   const badgeClass = (active: boolean, disabled: boolean) =>
-    `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+    `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
       disabled
-        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+        ? 'bg-gray-100 text-gray-400 cursor-not-allowed hidden sm:inline-flex'
         : active
           ? 'bg-emerald-600 text-white'
           : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -76,9 +76,9 @@ export default function NeighborhoodBadgeBar({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-xs font-medium text-gray-500 uppercase tracking-wide mr-1">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-visible flex-nowrap sm:flex-wrap pb-1 sm:pb-0">
+        <span className="text-xs font-medium text-gray-500 uppercase tracking-wide mr-1 shrink-0">
           Coverage
         </span>
         {covered.map((n) => (
@@ -99,7 +99,7 @@ export default function NeighborhoodBadgeBar({
             disabled={true}
           />
         ))}
-        <span className="text-xs text-gray-400 ml-1">
+        <span className="hidden sm:inline text-xs text-gray-400 ml-1">
           (these are neighborhoods I find myself in —{' '}
           <a
             href="mailto:ruslan+happyhours@rosipov.com"

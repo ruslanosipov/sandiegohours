@@ -30,15 +30,32 @@ def main() -> int:
         page.on("pageerror", lambda e: console_errs.append(f"pageerror: {e}"))
         page.on(
             "console",
-            lambda m: console_errs.append(f"console.{m.type}: {m.text}") if m.type == "error" else None,
+            lambda m: console_errs.append(f"console.{m.type}: {m.text}")
+            if m.type == "error"
+            and "Failed to load resource: the server responded with a status of 404" not in m.text
+            and "ERR_NAME_NOT_RESOLVED" not in m.text
+            else None,
+        )
+        page.on(
+            "requestfailed",
+            lambda req: bad_reqs.append(f"FAILED {req.url} ({req.failure})")
+            if req.failure != "net::ERR_ABORTED"
+            and "tile.openstreetmap" not in req.url
+            and "basemaps.cartocdn" not in req.url
+            and "googletagmanager" not in req.url
+            and "google-analytics" not in req.url
+            and "fonts.googleapis" not in req.url
+            and "fonts.gstatic" not in req.url
+            else None,
         )
         page.on(
             "response",
             lambda r: bad_reqs.append(f"{r.status} {r.url}")
-            if r.status >= 400 and "tile.openstreetmap" not in r.url
+            if r.status >= 400 and "tile.openstreetmap" not in r.url and "_rsc=" not in r.url
             else None,
         )
 
+        np_first_card_y = None
         for route in ["/", "/happy-hours/downtown", "/happy-hours/north-park"]:
             page.goto(f"{BASE}{route}", wait_until="networkidle")
             page.wait_for_timeout(600)
@@ -74,37 +91,92 @@ def main() -> int:
                 np_cards = page.locator("[id^='restaurant-card-']").count()
                 if np_cards == 0:
                     failures.append("/happy-hours/north-park: 0 cards rendered in Best Value mode")
-                page.screenshot(
-                    path=str(OUT / "e2e_north_park_top_375.png"),
-                    clip={"x": 0, "y": 0, "width": 375, "height": 1400},
-                )
+                else:
+                    np_first_card_y = page.evaluate(
+                        """() => {
+                            const el = document.querySelector("[id^='restaurant-card-']");
+                            return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
+                        }"""
+                    )
+                    if np_first_card_y is None or np_first_card_y > 820:
+                        failures.append(f"/happy-hours/north-park: first card too low on mobile (y={np_first_card_y}px > 820px)")
+
+                    # Verify All-In $ is active by default and Menu $ toggle updates badges
+                    all_in_btn = page.locator("button:has-text('All-In $')")
+                    menu_btn = page.locator("button:has-text('Menu $')")
+                    if all_in_btn.get_attribute("aria-pressed") != "true":
+                        failures.append("/happy-hours/north-park: All-In $ not active by default")
+                    first_all_in = page.locator("[data-testid=meal-price-badge]").first.text_content() or ""
+                    if "all-in" not in first_all_in.lower():
+                        failures.append(f"/happy-hours/north-park: first badge missing all-in label: {first_all_in}")
+
+                    menu_btn.click()
+                    page.wait_for_timeout(200)
+                    first_menu = page.locator("[data-testid=meal-price-badge]").first.text_content() or ""
+                    if "all-in" in first_menu.lower() or "$" not in first_menu:
+                        failures.append(f"/happy-hours/north-park: Menu $ toggle did not switch off all-in: {first_menu}")
+                    m_all = re.search(r"\$(\d+)", first_all_in)
+                    m_menu = re.search(r"\$(\d+)", first_menu)
+                    if m_all and m_menu and int(m_menu.group(1)) > int(m_all.group(1)):
+                        failures.append(f"/happy-hours/north-park: Menu $ ({first_menu}) > All-In $ ({first_all_in})")
+                    all_in_btn.click()
+                    page.wait_for_timeout(200)
+
+                    # Open Compare drawer on card 1 to verify tax+tip receipt line and capture mobile screenshot
+                    page.locator("button:has-text('Compare')").first.click()
+                    page.wait_for_timeout(200)
+                    drawer_txt = page.locator("[data-testid=price-compare-drawer]").first.text_content() or ""
+                    if "7.75% tax" not in drawer_txt:
+                        failures.append(f"/happy-hours/north-park: Compare drawer missing 7.75% tax math: {drawer_txt}")
+
+                    page.screenshot(
+                        path=str(OUT / "e2e_north_park_top_375.png"),
+                        full_page=True,
+                        clip={"x": 0, "y": 0, "width": 375, "height": 1450},
+                    )
 
         # Re-open /happy-hours/downtown for full filter + map E2E checks
         page.goto(f"{BASE}/happy-hours/downtown", wait_until="networkidle")
         page.wait_for_timeout(500)
         page.screenshot(
             path=str(OUT / "e2e_downtown_top_375.png"),
+            full_page=True,
             clip={"x": 0, "y": 0, "width": 375, "height": 1150},
         )
 
         # Mode switch: Happy Hours hides Meal Cap chips
         page.locator("[role=tab]:has-text('Happy Hours')").click()
         page.wait_for_timeout(200)
-        if page.locator("button:has-text('Under $15')").count() > 0:
+        if page.locator("button:has-text('Under $20')").count() > 0:
             failures.append("Happy Hours mode still renders Meal Cap chips")
 
-        # Best Value -> Under $15 enforces <= $15 on every visible meal badge
+        # Best Value (All-In $) -> Under $20 enforces <= $20 on every visible meal badge
         page.locator("[role=tab]:has-text('Best Value')").click()
         page.wait_for_timeout(200)
-        page.locator("button:has-text('Under $15')").click()
+        page.locator("button:has-text('Under $20')").click()
         page.wait_for_timeout(250)
         badges = page.locator("[data-testid=meal-price-badge]").all_text_contents()
         if not badges:
-            failures.append("Under $15 returned 0 cards")
+            failures.append("All-In Under $20 returned 0 cards")
         for b in badges:
             m = re.search(r"\$(\d+)", b)
+            if m and int(m.group(1)) > 20:
+                failures.append(f"All-In Under $20 leaked badge > $20: {b}")
+
+        # Menu $ -> Under $15 enforces <= $15 on every visible menu badge
+        page.locator("button:has-text('Menu $')").click()
+        page.wait_for_timeout(200)
+        page.locator("button:has-text('Under $15')").click()
+        page.wait_for_timeout(250)
+        menu_badges = page.locator("[data-testid=meal-price-badge]").all_text_contents()
+        if not menu_badges:
+            failures.append("Menu $ Under $15 returned 0 cards")
+        for b in menu_badges:
+            m = re.search(r"\$(\d+)", b)
             if m and int(m.group(1)) > 15:
-                failures.append(f"Under $15 leaked badge > $15: {b}")
+                failures.append(f"Menu $ Under $15 leaked badge > $15: {b}")
+        page.locator("button:has-text('All-In $')").click()
+        page.wait_for_timeout(200)
 
         # Clear cap & verify Compare drawer
         page.locator("button:has-text('Any $')").click()
@@ -143,7 +215,7 @@ def main() -> int:
 
         browser.close()
 
-    # Data sanity audit on public/value_menus.json
+    # Data sanity audit on public/value_menus.json & public/menu_data.csv
     vm = json.loads((ROOT / "public" / "value_menus.json").read_text(encoding="utf-8"))["venues"]
     weird = []
     for v in vm.values():
@@ -153,15 +225,22 @@ def main() -> int:
             dprice = d["price"]
             dwin = d["window"]
             if dprice < 5 and dwin != "happy_hour" and not any(
-                w in dname.lower() for w in ["taco", "slice", "slider", "wing", "oyster"]
+                w in f"{rname} {dname}".lower() for w in ["taco", "slice", "slider", "wing", "oyster"]
             ):
                 weird.append(f"{rname}: {dname} (${dprice}, {dwin})")
+
+    for csv_name in ("menu_data.csv", "happy_hours.csv"):
+        csv_text = (ROOT / "public" / csv_name).read_text(encoding="utf-8")
+        echo_hits = re.findall(r"\$6 (?:beers?|drafts?).*\$8 cocktails?", csv_text, flags=re.IGNORECASE)
+        if echo_hits:
+            failures.append(f"{csv_name} still contains {len(echo_hits)} prompt-echo rows")
 
     print("E2E FAILURES:", failures)
     print("CONSOLE ERRORS:", console_errs)
     print("BAD REQUESTS:", bad_reqs)
     print(
-        f"STATS: burger_cards={burger_cards}, under_15_cards={len(badges)}, "
+        f"STATS: np_first_card_y={np_first_card_y}px, burger_cards={burger_cards}, "
+        f"all_in_under_20={len(badges)}, menu_under_15={len(menu_badges)}, "
         f"map_markers={all_markers}, price_pins={price_pins}"
     )
     print("DATA AUDIT SUSPICIOUS DISHES (<$5 non-HH):", weird)

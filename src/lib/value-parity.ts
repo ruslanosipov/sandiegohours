@@ -10,6 +10,25 @@ export const BAYESIAN_PRIOR_RATING = 4.3;
 export const BAYESIAN_PRIOR_REVIEWS = 150;
 export const VALUE_QUALITY_FLOOR = 4.2;
 
+export const SD_SALES_TAX_RATE = 0.0775;
+export const SIT_DOWN_TIP_RATE = 0.18;
+export const QUICK_COUNTER_TIP_RATE = 0.10;
+
+export type PriceDisplayMode = 'all_in' | 'menu';
+
+export function getTipPercent(tier: DiningTier): number {
+  return tier === 'quick' ? Math.round(QUICK_COUNTER_TIP_RATE * 100) : Math.round(SIT_DOWN_TIP_RATE * 100);
+}
+
+export function getAllInMultiplier(tier: DiningTier): number {
+  const tip = tier === 'quick' ? QUICK_COUNTER_TIP_RATE : SIT_DOWN_TIP_RATE;
+  return 1 + SD_SALES_TAX_RATE + tip;
+}
+
+export function computeAllInPrice(menuPrice: number, tier: DiningTier): number {
+  return Math.round(menuPrice * getAllInMultiplier(tier) * 100) / 100;
+}
+
 export interface MealValueEvaluation {
   hasValueData: boolean;
   tier: DiningTier;
@@ -23,6 +42,8 @@ export interface MealValueEvaluation {
   allDayMealPrice: number | null;
   hhMealPrice: number | null;
   isUsingHhPrice: boolean;
+  /** True when the only parsed meal price is a Happy Hour deal that is currently NOT active */
+  isHhPriceInactive: boolean;
   /** Expected neighborhood meal price for this dining tier & quality */
   expectedPrice: number;
   /** Positive dollar savings vs expected benchmark (expectedPrice - effectiveMealPrice) */
@@ -72,10 +93,14 @@ export function inferDiningTier(place: HappyHourPlace): DiningTier {
   if (pl === 'PRICE_LEVEL_INEXPENSIVE' || QUICK_COUNTER_NAME_RE.test(place.restaurant_name || '')) {
     return 'quick';
   }
+  const mp = place.value_menu?.meal_price_usd;
+  // Prevent $$ venues with moderate entrées from borrowing the $$$ ($40+) Upscale benchmark
+  if (pl === 'PRICE_LEVEL_MODERATE' && (typeof mp !== 'number' || mp < 28)) {
+    return 'casual';
+  }
   if (place.value_menu?.dining_tier) {
     return place.value_menu.dining_tier;
   }
-  const mp = place.value_menu?.meal_price_usd;
   if (typeof mp === 'number' && mp > 0) {
     if (mp >= 30) return 'upscale';
     if (mp <= 14) return 'quick';
@@ -167,6 +192,7 @@ export function evaluateMealValue(
   }
 
   const hasValueData = effectiveMealPrice !== null && (vm?.key_dishes?.length ?? 0) > 0;
+  const isHhPriceInactive = isUsingHhPrice && !isHappyHourActiveNow;
   const dollarSavings =
     effectiveMealPrice !== null ? Math.round(expectedPrice - effectiveMealPrice) : null;
   const pctBelowParity =
@@ -182,9 +208,10 @@ export function evaluateMealValue(
   if (hasValueData && pctBelowParity !== null) {
     // Confidence multiplier rewards well-reviewed, higher-rated places gently
     const qualityFactor = passesQualityFloor ? 1 + (bayesianRating - VALUE_QUALITY_FLOOR) * 0.5 : 0.25;
-    // Slight bonus if HH deal is active right now
+    // Slight bonus if HH deal is active right now; demote ended HH-only spots below live All-Day meals
     const liveBonus = isUsingHhPrice && isHappyHourActiveNow ? 0.05 : 0;
-    internalRank = (pctBelowParity + liveBonus) * qualityFactor;
+    const inactiveHhPenalty = isHhPriceInactive ? 0.55 : 0;
+    internalRank = (pctBelowParity + liveBonus) * qualityFactor - inactiveHhPenalty;
   }
 
   return {
@@ -199,6 +226,7 @@ export function evaluateMealValue(
     allDayMealPrice,
     hhMealPrice,
     isUsingHhPrice,
+    isHhPriceInactive,
     expectedPrice,
     dollarSavings,
     pctBelowParity,

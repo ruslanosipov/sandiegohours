@@ -81,6 +81,12 @@ body {
   border: 2px solid #d97706;
 }
 
+.leaflet-marker-icon.price-marker.hh-inactive .price-pin {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border: 2px solid #9ca3af;
+}
+
 .marker-popup .popup-meal-row {
   display: flex;
   align-items: center;

@@ -49,6 +49,8 @@ def test_dish_grounding_rejects_hallucinated_prices_and_names():
 def test_prompt_echo_detection():
     assert is_prompt_echo_summary("$6 beers, $8 cocktails, $8 burgers and sliders") is True
     assert is_prompt_echo_summary("$6 beers, $8 cocktails, and $8 burgers") is True
+    assert is_prompt_echo_summary("$6 beers, $6 fries, $8 cocktails, and $8 burgers") is True
+    assert is_prompt_echo_summary("$6 drafts, $8 cocktails, burgers, and sliders") is True
     assert is_prompt_echo_summary("$3 street tacos, $5 sangria, $7 margaritas") is False
 
 

@@ -59,6 +59,37 @@ def scrub_menu_data_csv(path: Path = MENU_DATA_CSV) -> int:
     return removed
 
 
+def scrub_happy_hours_csv(path: Path = HAPPY_HOURS_CSV) -> int:
+    """Clear echoed menu summary/price columns in happy_hours.csv while preserving venues."""
+    if not path.exists():
+        return 0
+    with path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        fieldnames = reader.fieldnames or []
+        rows = list(reader)
+
+    cleared = 0
+    for row in rows:
+        if is_prompt_echo_summary(row.get("menu_summary", "")):
+            for col in (
+                "cheapest_drink",
+                "cheapest_drink_price",
+                "cheapest_food",
+                "cheapest_food_price",
+                "menu_summary",
+            ):
+                if col in row:
+                    row[col] = ""
+            cleared += 1
+
+    if cleared > 0:
+        with path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+    return cleared
+
+
 _NON_MEAL_VENUE_RE = (
     "ice cream", "salt & straw", "juicery", "juice", "wine shop", "wine bank",
     "winehouse", "vino carta", "cigar", "hookah", "gaslamp quarter",
@@ -182,7 +213,8 @@ def save_value_menus(venues: Dict[str, dict], path: Path = VALUE_MENUS_JSON) -> 
 async def main_async(args: argparse.Namespace) -> None:
     if args.scrub_echo:
         removed = scrub_menu_data_csv()
-        print(f"Scrubbed {removed} prompt-echo rows from public/menu_data.csv")
+        cleared = scrub_happy_hours_csv()
+        print(f"Scrubbed {removed} rows from public/menu_data.csv and cleared {cleared} summaries in public/happy_hours.csv")
 
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not api_key:
