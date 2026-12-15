@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T03:55:25.258966+00:00",
+  "generated_at": "2026-12-15T04:08:25.023988+00:00",
   "neighborhood_benchmarks": {
     "downtown": {
       "quick": 15.0,
@@ -1008,35 +1008,6 @@
           "price": 10.99,
           "window": "all_day",
           "note": "Affordable enchilada option"
-        }
-      ]
-    },
-    "ChIJoZxt961U2YARUlL2y77IpAU": {
-      "place_id": "ChIJoZxt961U2YARUlL2y77IpAU",
-      "restaurant_name": "Caffe Italia",
-      "dining_tier": "casual",
-      "meal_price_usd": 11.79,
-      "hh_meal_price_usd": null,
-      "menu_source_url": "http://caffeitalialittleitaly.com/san-diego-little-italy-caffe-italia-food-menu",
-      "freshness_date": "2026-12-14",
-      "key_dishes": [
-        {
-          "name": "Caprese",
-          "price": 3.49,
-          "window": "all_day",
-          "note": "Inexpensive sandwich option"
-        },
-        {
-          "name": "Tonno Melt",
-          "price": 3.49,
-          "window": "all_day",
-          "note": "Inexpensive sandwich option"
-        },
-        {
-          "name": "Chicken and Grapes",
-          "price": 11.79,
-          "window": "all_day",
-          "note": "Hearty salad with chicken"
         }
       ]
     },
