@@ -48,7 +48,7 @@ function clusterPoints(
   L: any,
   map: any,
   points: MapPoint[],
-  cellSize: number = 22
+  cellSize: number = 48
 ): (
   | { type: "cluster"; lat: number; lng: number; count: number; hasActive: boolean; points: MapPoint[] }
   | { type: "single"; point: MapPoint }
@@ -56,7 +56,6 @@ function clusterPoints(
   if (points.length === 0) return [];
 
   const zoom = map.getZoom();
-  const adjustedCellSize = cellSize * Math.pow(2, 13 - zoom);
 
   const projected = points.map((p) => ({
     point: p,
@@ -66,8 +65,8 @@ function clusterPoints(
   const grid = new Map<string, typeof projected>();
 
   for (const item of projected) {
-    const cellX = Math.floor(item.px.x / adjustedCellSize);
-    const cellY = Math.floor(item.px.y / adjustedCellSize);
+    const cellX = Math.floor(item.px.x / cellSize);
+    const cellY = Math.floor(item.px.y / cellSize);
     const key = `${cellX},${cellY}`;
     if (!grid.has(key)) grid.set(key, []);
     grid.get(key)!.push(item);
@@ -111,10 +110,25 @@ function renderMarkers(
   const isAllIn = priceMode === "all_in";
 
   const points: MapPoint[] = [];
+  const paddedBounds =
+    typeof map.getBounds === "function"
+      ? (() => {
+          try {
+            const b = map.getBounds();
+            return b && typeof b.pad === "function" ? b.pad(0.45) : null;
+          } catch {
+            return null;
+          }
+        })()
+      : null;
+
   restaurants.forEach((restaurant, index) => {
     const lat = parseFloat(restaurant.latitude || "");
     const lng = parseFloat(restaurant.longitude || "");
     if (!isNaN(lat) && !isNaN(lng)) {
+      if (paddedBounds && typeof paddedBounds.contains === "function" && !paddedBounds.contains([lat, lng])) {
+        return;
+      }
       const hasHH = hasHappyHour(restaurant);
       const isActive = hasHH && isHappyHourActive(restaurant.happy_hour_times, selectedDateTime);
       const valueEval = evaluateMealValue(restaurant, isActive, tierBenchmarks);
@@ -284,6 +298,7 @@ export default function RestaurantMap({
 
     let cancelled = false;
     let map: any;
+    let rafId: number | null = null;
 
     const initMap = async () => {
       const container = mapContainerRef.current;
@@ -294,11 +309,25 @@ export default function RestaurantMap({
       if (cancelled) return;
       if ((container as any)._leaflet_id) return;
 
-      map = L.map(container).setView([32.7157, -117.1611], 13);
+      map = L.map(container, {
+        preferCanvas: true,
+        zoomSnap: 0.25,
+        zoomDelta: 0.5,
+        wheelPxPerZoomLevel: 90,
+        inertia: true,
+        inertiaDeceleration: 2400,
+        inertiaMaxSpeed: 1800,
+        bounceAtZoomLimits: false,
+        tapTolerance: 20,
+      }).setView([32.7157, -117.1611], 13);
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution:
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        keepBuffer: 4,
+        updateWhenIdle: false,
+        updateWhenZooming: false,
+        maxZoom: 19,
       }).addTo(map);
 
       const layerGroup = L.layerGroup().addTo(map);
@@ -307,6 +336,7 @@ export default function RestaurantMap({
       layerGroupRef.current = layerGroup;
       LRef.current = L;
 
+      fitToBounds(map, restaurantsRef.current);
       renderMarkers(
         L,
         map,
@@ -316,29 +346,45 @@ export default function RestaurantMap({
         tierBenchmarksRef.current,
         priceModeRef.current
       );
-      fitToBounds(map, restaurantsRef.current);
 
-      map.on("zoomend", () => {
-        const latestL = LRef.current;
-        const latestMap = mapInstanceRef.current;
-        const latestLayerGroup = layerGroupRef.current;
-        if (!latestL || !latestMap || !latestLayerGroup) return;
-        renderMarkers(
-          latestL,
-          latestMap,
-          latestLayerGroup,
-          restaurantsRef.current,
-          selectedDateTimeRef.current,
-          tierBenchmarksRef.current,
-          priceModeRef.current
-        );
-      });
+      const scheduleRender = () => {
+        if (rafId !== null && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(rafId);
+        }
+        const doRender = () => {
+          rafId = null;
+          const latestL = LRef.current;
+          const latestMap = mapInstanceRef.current;
+          const latestLayerGroup = layerGroupRef.current;
+          if (!latestL || !latestMap || !latestLayerGroup) return;
+          renderMarkers(
+            latestL,
+            latestMap,
+            latestLayerGroup,
+            restaurantsRef.current,
+            selectedDateTimeRef.current,
+            tierBenchmarksRef.current,
+            priceModeRef.current
+          );
+        };
+        if (typeof requestAnimationFrame === "function") {
+          rafId = requestAnimationFrame(doRender);
+        } else {
+          doRender();
+        }
+      };
+
+      map.on("zoomend", scheduleRender);
+      map.on("moveend", scheduleRender);
     };
 
     initMap();
 
     return () => {
       cancelled = true;
+      if (rafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
       if (map) {
         try {
           map.remove();
@@ -422,10 +468,10 @@ export default function RestaurantMap({
       <div
         ref={mapContainerRef}
         data-testid="restaurant-map"
-        className="w-full h-[600px] rounded-lg border border-gray-200"
+        className="w-full h-[70vh] min-h-[460px] max-h-[640px] sm:h-[600px] rounded-lg border border-gray-200"
       />
       {hasAnyPricePins && (
-        <div className="absolute top-3 right-3 z-[400] bg-white/95 backdrop-blur-xs border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-1 pointer-events-none">
+        <div className="absolute top-3 right-3 z-[400] bg-white/95 border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-1 pointer-events-none">
           <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
             {priceMode === "all_in" ? "All-In $ (tax+tip)" : "Menu $ (pre-tax)"}
           </div>

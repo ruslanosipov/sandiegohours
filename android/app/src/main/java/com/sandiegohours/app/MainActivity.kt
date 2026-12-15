@@ -38,7 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var offlineView: LinearLayout
 
     @Volatile
-    private var touchingMap = false
+    private var mapVisible = false
 
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
@@ -78,7 +78,7 @@ class MainActivity : AppCompatActivity() {
 
         swipeRefresh.setColorSchemeColors(0xFF059669.toInt())
         swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            touchingMap || webView.scrollY > 0
+            mapVisible || webView.scrollY > 0
         }
         swipeRefresh.setOnRefreshListener {
             offlineView.visibility = View.GONE
@@ -112,10 +112,10 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
+        webView.overScrollMode = View.OVER_SCROLL_NEVER
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             setGeolocationEnabled(true)
             cacheMode = WebSettings.LOAD_DEFAULT
             loadWithOverviewMode = true
@@ -125,7 +125,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
         }
 
-        webView.addJavascriptInterface(MapTouchBridge(), "AndroidBridge")
+        webView.addJavascriptInterface(MapVisibilityBridge(), "AndroidBridge")
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -231,20 +231,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun injectMapTouchGuard(view: WebView?) {
-        // Prevent SwipeRefreshLayout from hijacking vertical map pans on Leaflet maps
+        // Disable SwipeRefreshLayout completely while Map view is visible so it never steals touch events
         val js = """
             (function() {
-              if (window.__sdhMapTouchHooked) return;
-              window.__sdhMapTouchHooked = true;
-              document.addEventListener('touchstart', function(e) {
-                var onMap = !!(e.target && e.target.closest && e.target.closest('.leaflet-container'));
-                if (window.AndroidBridge) window.AndroidBridge.setMapTouching(onMap);
-              }, { passive: true, capture: true });
-              var clearMap = function() {
-                if (window.AndroidBridge) window.AndroidBridge.setMapTouching(false);
+              if (window.__sdhMapVisHooked) return;
+              window.__sdhMapVisHooked = true;
+              var style = document.createElement('style');
+              style.textContent = '.leaflet-container{touch-action:none!important;overscroll-behavior:contain!important;}';
+              document.head.appendChild(style);
+              var last = null;
+              var sync = function() {
+                var el = document.querySelector('[data-testid="restaurant-map"]');
+                var vis = !!(el && el.offsetParent !== null && el.getBoundingClientRect().height > 50);
+                if (vis !== last) {
+                  last = vis;
+                  if (window.AndroidBridge) window.AndroidBridge.setMapVisible(vis);
+                }
               };
-              document.addEventListener('touchend', clearMap, { passive: true, capture: true });
-              document.addEventListener('touchcancel', clearMap, { passive: true, capture: true });
+              var obs = new MutationObserver(sync);
+              obs.observe(document.body, { attributes: true, subtree: true, childList: true });
+              document.addEventListener('click', function() { setTimeout(sync, 50); }, true);
+              sync();
             })();
         """.trimIndent()
         view?.evaluateJavascript(js, null)
@@ -281,10 +288,13 @@ class MainActivity : AppCompatActivity() {
         webView.saveState(outState)
     }
 
-    private inner class MapTouchBridge {
+    private inner class MapVisibilityBridge {
         @JavascriptInterface
-        fun setMapTouching(active: Boolean) {
-            touchingMap = active
+        fun setMapVisible(visible: Boolean) {
+            mapVisible = visible
+            runOnUiThread {
+                swipeRefresh.isEnabled = !visible
+            }
         }
     }
 }
