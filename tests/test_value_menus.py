@@ -77,3 +77,37 @@ def test_count_price_mentions_and_benchmarks():
     bm = compute_benchmarks(venues)
     assert bm["downtown"]["casual"] == 24.0
     assert bm["downtown"]["upscale"] == 40.0  # falls back when < 8 samples
+
+
+def test_neighborhood_matching_for_north_park():
+    from parse_value_menus import row_matches_neighborhood
+
+    np_row = {"latitude": "32.7485", "longitude": "-117.1295", "address": "3000 University Ave, San Diego, CA 92104"}
+    dt_row = {"latitude": "32.7120", "longitude": "-117.1600", "address": "560 Fourth Ave, San Diego, CA 92101"}
+
+    assert row_matches_neighborhood(np_row, "north_park") is True
+    assert row_matches_neighborhood(dt_row, "north_park") is False
+    assert row_matches_neighborhood(dt_row, "downtown") is True
+    assert row_matches_neighborhood(np_row, "all") is True
+
+
+def test_sanitize_value_record_drops_merch_and_scales_single_tacos():
+    from processors.value_menus_async import sanitize_value_record
+
+    merch = {
+        "restaurant_name": "Brewery",
+        "meal_price_usd": 17.0,
+        "key_dishes": [{"name": "Flagship Tote Bag", "price": 15.0, "window": "all_day"}],
+    }
+    assert sanitize_value_record(merch) is None
+
+    taco_spot = {
+        "restaurant_name": "City Tacos",
+        "meal_price_usd": 4.95,
+        "hh_meal_price_usd": 3.0,
+        "key_dishes": [{"name": "Quesibirria", "price": 4.95, "window": "all_day"}],
+    }
+    cleaned = sanitize_value_record(taco_spot)
+    assert cleaned is not None
+    assert cleaned["meal_price_usd"] == 14.85
+    assert cleaned["hh_meal_price_usd"] == 9.0

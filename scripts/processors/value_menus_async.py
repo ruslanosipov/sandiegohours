@@ -178,6 +178,48 @@ def infer_fallback_tier(price_level: str, meal_price: Optional[float]) -> str:
     return "casual"
 
 
+_NON_FOOD_DISH_RE = re.compile(
+    r'\b(tote bag|t-shirt|hoodie|merch|gift card|4-pack|6-pack|collab|ticket|wine club|sauvignon|pinot noir|malbec|sangria)\b',
+    re.IGNORECASE,
+)
+_SINGLE_UNIT_DISH_RE = re.compile(
+    r'\b(taco|tacos|quesabirria|quesibirria|skewer|skewers|slider|sliders|oyster|slice|slices)\b',
+    re.IGNORECASE,
+)
+
+
+def sanitize_value_record(record: dict) -> Optional[dict]:
+    """Post-extraction hygiene: drop merch/alcohol items and scale single-taco/skewer meal prices."""
+    dishes = []
+    for d in record.get("key_dishes") or []:
+        name = html_lib.unescape(str(d.get("name") or "")).strip()
+        if not name or _NON_FOOD_DISH_RE.search(name):
+            continue
+        if name.isupper() and len(name) > 4:
+            name = name.title()
+        dishes.append({
+            **d,
+            "name": name,
+            "note": html_lib.unescape(str(d.get("note") or "")).strip(),
+        })
+    if not dishes:
+        return None
+    record["key_dishes"] = dishes
+
+    mp = record.get("meal_price_usd")
+    if isinstance(mp, (int, float)) and mp < 8.0:
+        all_names = " ".join(d["name"] for d in dishes)
+        if _SINGLE_UNIT_DISH_RE.search(all_names):
+            mult = 3 if mp < 6.0 else 2
+            record["meal_price_usd"] = round(mp * mult, 2)
+
+    hh_p = record.get("hh_meal_price_usd")
+    if isinstance(hh_p, (int, float)) and hh_p < 7.0:
+        record["hh_meal_price_usd"] = round(max(9.0, hh_p * 3), 2)
+
+    return record
+
+
 def compute_benchmarks(venues: Dict[str, dict]) -> Dict[str, Dict[str, float]]:
     """Compute neighborhood-wide and default tier meal-price medians from parsed data."""
     defaults = {"quick": 15.0, "casual": 24.0, "upscale": 40.0}
@@ -331,7 +373,7 @@ class AsyncValueMenuProcessor:
 
         tier = parsed["dining_tier"] or infer_fallback_tier(restaurant.price_level, meal_price)
 
-        return {
+        return sanitize_value_record({
             "place_id": (restaurant.place_id or "").strip(),
             "restaurant_name": restaurant.restaurant_name,
             "dining_tier": tier,
@@ -340,7 +382,7 @@ class AsyncValueMenuProcessor:
             "menu_source_url": menu_url or restaurant.website_url,
             "freshness_date": date.today().isoformat(),
             "key_dishes": verified_dishes,
-        }
+        })
 
     async def process_batch(
         self,

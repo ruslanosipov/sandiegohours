@@ -124,4 +124,43 @@ describe('Value Dining UI (real dollars, zero fake scores)', () => {
     expect(screen.getByText('La Puerta')).toBeInTheDocument();
     expect(screen.getByText('Mona Lisa Italian Foods')).toBeInTheDocument();
   });
+
+  it('scopes Best Value results to North Park when initialNeighborhood is north_park', () => {
+    const mixed: HappyHourPlace[] = [
+      ...places,
+      {
+        restaurant_name: 'Working Class',
+        address: '4095 30th St, San Diego, CA 92104',
+        phone_number: '',
+        website_url: 'https://workingclasssd.com',
+        happy_hour_times: '',
+        regular_hours: '',
+        rating: '4.6',
+        review_count: '900',
+        price_level: 'PRICE_LEVEL_MODERATE',
+        source: 'Google Maps',
+        freshness_date: '2026-12-14',
+        neighborhood: 'north_park',
+        value_menu: {
+          dining_tier: 'casual',
+          meal_price_usd: 14,
+          hh_meal_price_usd: null,
+          key_dishes: [
+            { name: 'Working Class Burger', price: 12, window: 'all_day' },
+          ],
+        },
+      },
+    ];
+    render(
+      <HappyHourFinder
+        restaurants={mixed}
+        initialNeighborhood="north_park"
+        initialMode="value"
+      />,
+    );
+
+    expect(screen.getByText('Working Class')).toBeInTheDocument();
+    expect(screen.queryByText('La Puerta')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mona Lisa Italian Foods')).not.toBeInTheDocument();
+  });
 });

@@ -62,8 +62,22 @@ def scrub_menu_data_csv(path: Path = MENU_DATA_CSV) -> int:
 _NON_MEAL_VENUE_RE = (
     "ice cream", "salt & straw", "juicery", "juice", "wine shop", "wine bank",
     "winehouse", "vino carta", "cigar", "hookah", "gaslamp quarter",
-    "comedy", "barber", "pub crawl", "grocery", "ralphs",
+    "comedy", "barber", "pub crawl", "grocery", "ralphs", "observatory",
+    "starbucks", "dunkin", "7-eleven", "liquor",
 )
+
+NEIGHBORHOOD_BOUNDS = {
+    "north_park": (32.745, -117.135, 32.755, -117.115),
+    "south_park": (32.720, -117.135, 32.745, -117.115),
+    "normal_heights": (32.755, -117.135, 32.775, -117.115),
+    "hillcrest": (32.735, -117.170, 32.760, -117.145),
+    "little_italy": (32.715, -117.170, 32.730, -117.155),
+    "gaslamp": (32.705, -117.165, 32.720, -117.155),
+    "downtown": (32.702, -117.175, 32.728, -117.142),
+    "ocean_beach": (32.735, -117.260, 32.755, -117.235),
+    "mission_valley": (32.755, -117.200, 32.775, -117.170),
+    "convoy": (32.820, -117.160, 32.835, -117.140),
+}
 
 
 def is_non_meal_venue(name: str) -> bool:
@@ -71,13 +85,34 @@ def is_non_meal_venue(name: str) -> bool:
     return any(tok in low for tok in _NON_MEAL_VENUE_RE)
 
 
-def load_restaurants(downtown_only: bool = True, min_rating: float = 4.0) -> List[Restaurant]:
-    """Load restaurants from happy_hours.csv, optionally scoped to Downtown 92101."""
+def row_matches_neighborhood(row: dict, neighborhood: str) -> bool:
+    """Return True if a CSV row belongs to the requested neighborhood (or 'all')."""
+    if not neighborhood or neighborhood == "all":
+        return True
+    addr = (row.get("address") or "").lower()
+    if neighborhood == "downtown" and "92101" in addr:
+        return True
+    bounds = NEIGHBORHOOD_BOUNDS.get(neighborhood)
+    if not bounds:
+        return False
+    try:
+        lat = float(row.get("latitude") or "")
+        lng = float(row.get("longitude") or "")
+    except ValueError:
+        return False
+    south, west, north, east = bounds
+    return south <= lat <= north and west <= lng <= east
+
+
+def load_restaurants(
+    neighborhood: str = "downtown",
+    min_rating: float = 4.0,
+) -> List[Restaurant]:
+    """Load restaurants from happy_hours.csv scoped by neighborhood."""
     restaurants: List[Restaurant] = []
     with HAPPY_HOURS_CSV.open("r", encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
-            addr = (row.get("address") or "").lower()
-            if downtown_only and "92101" not in addr:
+            if not row_matches_neighborhood(row, neighborhood):
                 continue
             if is_non_meal_venue(row.get("restaurant_name", "")):
                 continue
@@ -155,7 +190,8 @@ async def main_async(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     existing = load_existing_value_menus() if args.resume else {}
-    candidates = load_restaurants(downtown_only=not args.all, min_rating=args.min_rating)
+    scope = "all" if args.all else args.neighborhood
+    candidates = load_restaurants(neighborhood=scope, min_rating=args.min_rating)
 
     if args.resume:
         candidates = [
@@ -168,7 +204,7 @@ async def main_async(args: argparse.Namespace) -> None:
 
     print(
         f"Parsing value menus for {len(candidates)} venues "
-        f"(existing cached: {len(existing)}, scope={'ALL' if args.all else 'Downtown 92101'})"
+        f"(existing cached: {len(existing)}, scope={scope})"
     )
     if not candidates:
         save_value_menus(existing)
@@ -202,7 +238,12 @@ async def main_async(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Parse full restaurant menus for value dining.")
-    parser.add_argument("--all", action="store_true", help="Parse all neighborhoods instead of Downtown 92101 only.")
+    parser.add_argument("--all", action="store_true", help="Parse all neighborhoods.")
+    parser.add_argument(
+        "--neighborhood",
+        default="downtown",
+        help="Neighborhood ID to parse (e.g. downtown, north_park, hillcrest, convoy).",
+    )
     parser.add_argument("--limit", type=int, default=160, help="Max venues to parse in this run (0 = unlimited).")
     parser.add_argument("--concurrency", type=int, default=20, help="Concurrent website + AI workers.")
     parser.add_argument("--timeout", type=float, default=35.0, help="Per-venue timeout seconds.")

@@ -134,10 +134,11 @@ export default async function NeighborhoodPage({ params }: PageProps) {
               <span className="text-gray-700 font-medium">{neighborhood.label}</span>
             </nav>
             <h1 className="font-montserrat text-2xl md:text-3xl font-bold text-gray-900 mt-1">
-              {neighborhood.label} Happy Hours
+              {neighborhood.label} {localValueCount > 0 ? 'Hours & Value Meals' : 'Happy Hours'}
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              {localRestaurants.length} happy hour {localRestaurants.length === 1 ? 'spot' : 'spots'} in {neighborhood.label}, San Diego &middot; times, map &amp; menu deals
+              {localRestaurants.length} {localRestaurants.length === 1 ? 'spot' : 'spots'} in {neighborhood.label}, San Diego
+              {localValueCount > 0 ? ` · ${localValueCount} menu-parsed value meals` : ''} &middot; times, map &amp; deals
             </p>
           </div>
         </div>

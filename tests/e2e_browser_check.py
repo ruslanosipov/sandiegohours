@@ -39,7 +39,7 @@ def main() -> int:
             else None,
         )
 
-        for route in ["/", "/happy-hours/downtown"]:
+        for route in ["/", "/happy-hours/downtown", "/happy-hours/north-park"]:
             page.goto(f"{BASE}{route}", wait_until="networkidle")
             page.wait_for_timeout(600)
 
@@ -70,6 +70,18 @@ def main() -> int:
             if tval == "12:00":
                 failures.append(f"{route}: time-select stuck at SSR 12:00 (hydration failed)")
 
+            if route == "/happy-hours/north-park":
+                np_cards = page.locator("[id^='restaurant-card-']").count()
+                if np_cards == 0:
+                    failures.append("/happy-hours/north-park: 0 cards rendered in Best Value mode")
+                page.screenshot(
+                    path=str(OUT / "e2e_north_park_top_375.png"),
+                    clip={"x": 0, "y": 0, "width": 375, "height": 1400},
+                )
+
+        # Re-open /happy-hours/downtown for full filter + map E2E checks
+        page.goto(f"{BASE}/happy-hours/downtown", wait_until="networkidle")
+        page.wait_for_timeout(500)
         page.screenshot(
             path=str(OUT / "e2e_downtown_top_375.png"),
             clip={"x": 0, "y": 0, "width": 375, "height": 1150},
