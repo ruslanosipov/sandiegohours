@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T04:28:03.839174+00:00",
+  "generated_at": "2026-12-15T04:29:43.656135+00:00",
   "neighborhood_benchmarks": {
     "downtown": {
       "quick": 15.0,
@@ -2990,6 +2990,35 @@
           "price": 22.0,
           "window": "all_day",
           "note": "Triple saucy pizza with multiple cheeses"
+        }
+      ]
+    },
+    "ChIJcdlugvZU2YAR45YY8Oli-MI": {
+      "place_id": "ChIJcdlugvZU2YAR45YY8Oli-MI",
+      "restaurant_name": "Encontro North Park",
+      "dining_tier": "casual",
+      "meal_price_usd": 18.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://takein.com/producer/encontronorthpark?source=pop_up&spot_id=31202&destination=order&promotion=order_online",
+      "freshness_date": "2026-12-14",
+      "key_dishes": [
+        {
+          "name": "Encontro Burger",
+          "price": 17.0,
+          "window": "all_day",
+          "note": "All-natural brisket & short-rib blend burger"
+        },
+        {
+          "name": "Encontro Loco Moco",
+          "price": 19.0,
+          "window": "all_day",
+          "note": "Brisket, chuck blend burger, chorizo gravy, eggs"
+        },
+        {
+          "name": "Mary's Fried Chicken & Waffles",
+          "price": 24.0,
+          "window": "all_day",
+          "note": "1/2 fried chicken, waffle, collard greens"
         }
       ]
     }

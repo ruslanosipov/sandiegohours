@@ -60,7 +60,7 @@ _BARE_PRICE_RE = re.compile(
     r'(?:(?<=[\s|•·—–-])|(?<=\bfor\s))([1-6]\d(?:\.\d{1,2})?|[7-9](?:\.\d{2}))(?=\s*(?:[|•·\n,.]|$))'
 )
 _ORDERING_HOST_RE = re.compile(
-    r'(tmt\.spotapps\.co/ordering-menu|clover\.com/online-ordering|'
+    r'(takein\.com/producer|tmt\.spotapps\.co/ordering-menu|clover\.com/online-ordering|'
     r'direct\.chownow\.com|order\.toasttab\.com|toasttab\.com/local/order|'
     r'popmenu\.com|order\.online/business|square\.site|bento\.me)',
     re.IGNORECASE,

@@ -133,6 +133,7 @@ def test_extract_pdf_and_ordering_links_and_bare_prices():
     <a href="https://www.clover.com/online-ordering/ranchos-cocina">Clover</a>
     """
     ordering = extract_ordering_menu_links(encontro_html, "https://www.encontronorthpark.com/")
+    assert "https://takein.com/producer/encontronorthpark?spot_id=31202" in ordering
     assert "https://tmt.spotapps.co/ordering-menu/?spot_id=31202" in ordering
     assert "https://www.clover.com/online-ordering/ranchos-cocina" in ordering
 
