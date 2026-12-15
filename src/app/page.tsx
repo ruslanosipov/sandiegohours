@@ -6,9 +6,15 @@ import { SITE_URL, buildItemListJsonLd, getSiteData } from '@/lib/restaurants';
 export default async function Home() {
   const {
     happyHourRestaurants,
+    initialRestaurants,
     coveredNeighborhoodIds,
     coveredNeighborhoods,
+    tierBenchmarks,
   } = await getSiteData();
+
+  const valueCount = initialRestaurants.filter(
+    (r) => Boolean(r.value_menu && r.value_menu.key_dishes.length > 0),
+  ).length;
 
   const websiteJsonLd = {
     '@context': 'https://schema.org',
@@ -45,20 +51,28 @@ export default async function Home() {
             alt="San Diego Happy Hours"
             className="w-full max-w-2xl h-auto"
           />
-          <h1 className="font-montserrat text-2xl md:text-3xl font-bold text-gray-900 mt-3">
-            San Diego Happy Hours
-          </h1>
+          <div className="flex items-center justify-center gap-2 mt-3">
+            <h1 className="font-montserrat text-2xl md:text-3xl font-bold text-gray-900">
+              San Diego Hours
+            </h1>
+            <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+              + Value Meals
+            </span>
+          </div>
           <p className="text-sm text-gray-500 mt-1">
-            {happyHourRestaurants.length} happy hours across {coveredNeighborhoods.length} San Diego neighborhoods &middot; filter by what&apos;s active right now
+            {happyHourRestaurants.length} happy hours
+            {valueCount > 0 ? ` · ${valueCount} menu-parsed value meals` : ''} across {coveredNeighborhoods.length} San Diego neighborhoods
           </p>
         </div>
       </div>
 
       <div className="max-w-6xl mx-auto px-4 pb-12">
         <HappyHourFinder
-          restaurants={happyHourRestaurants}
+          restaurants={initialRestaurants}
           coveredNeighborhoodIds={coveredNeighborhoodIds}
           allPlacesCsvUrl="/happy_hours.csv"
+          tierBenchmarks={tierBenchmarks}
+          initialMode={valueCount > 0 ? 'value' : 'happy_hour'}
         />
 
         {/* Crawlable Neighborhood Directory Footer */}

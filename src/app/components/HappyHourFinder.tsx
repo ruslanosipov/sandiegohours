@@ -2,13 +2,25 @@
 
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import Papa from "papaparse";
-import { HappyHourPlace } from "@/types/happy-hour";
+import { DiningTier, HappyHourPlace, TierBenchmarks } from "@/types/happy-hour";
 import { hasHappyHour, isHappyHourActive } from "@/lib/happy-hour-utils";
 import { sortByDistance } from "@/lib/distance-utils";
-import { COVERAGE_THRESHOLD, getNeighborhoodId } from "../data/neighborhoods";
+import {
+  DEFAULT_TIER_BENCHMARKS,
+  evaluateMealValue,
+} from "@/lib/value-parity";
+import {
+  COVERAGE_THRESHOLD,
+  getNeighborhoodId,
+  matchesNeighborhood,
+} from "../data/neighborhoods";
 import RestaurantList from "./RestaurantList";
 import RestaurantMap from "./RestaurantMap";
 import NeighborhoodBadgeBar from "./NeighborhoodBadgeBar";
+
+export type FinderMode = "value" | "happy_hour" | "all";
+type TierFilter = "all" | DiningTier | "upscale_steal";
+type SortOption = "value" | "name" | "distance";
 
 interface HappyHourFinderProps {
   restaurants: HappyHourPlace[];
@@ -20,9 +32,19 @@ interface HappyHourFinderProps {
   neighborhoodLinkMode?: boolean;
   /** Optional URL to lazy-load full CSV (including venues without happy hour) when user unchecks "Has happy hour" */
   allPlacesCsvUrl?: string;
+  /** Tier median benchmarks computed from parsed menus */
+  tierBenchmarks?: TierBenchmarks;
+  /** Initial browse mode (defaults to 'happy_hour' for backwards compatibility) */
+  initialMode?: FinderMode;
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const BUDGET_OPTIONS: { label: string; cap: number | null }[] = [
+  { label: "Any $", cap: null },
+  { label: "Under $15", cap: 15 },
+  { label: "Under $20", cap: 20 },
+  { label: "Under $25", cap: 25 },
+];
 
 export default function HappyHourFinder({
   restaurants,
@@ -30,31 +52,51 @@ export default function HappyHourFinder({
   coveredNeighborhoodIds,
   neighborhoodLinkMode = false,
   allPlacesCsvUrl,
+  tierBenchmarks = DEFAULT_TIER_BENCHMARKS,
+  initialMode = "happy_hour",
 }: HappyHourFinderProps) {
+  const [mode, setMode] = useState<FinderMode>(initialMode);
   const [selectedDay, setSelectedDay] = useState<string>("Monday");
   const [selectedTime, setSelectedTime] = useState<string>("12:00");
-  const [showHasHappyHour, setShowHasHappyHour] = useState(true);
+  const [showHasHappyHour, setShowHasHappyHour] = useState(initialMode === "happy_hour");
   const [showHappyHourNow, setShowHappyHourNow] = useState(false);
+  const [maxMealPrice, setMaxMealPrice] = useState<number | null>(null);
+  const [tierFilter, setTierFilter] = useState<TierFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState<'name' | 'distance'>('name');
+  const [sortBy, setSortBy] = useState<SortOption>(initialMode === "value" ? "value" : "name");
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'list' | 'map'>('map');
+  const [activeTab, setActiveTab] = useState<"list" | "map">(initialMode === "value" ? "list" : "map");
   const [hasMountedMap, setHasMountedMap] = useState(true);
   const [selectedNeighborhood, setSelectedNeighborhood] = useState<string | undefined>(initialNeighborhood);
   const [extraPlaces, setExtraPlaces] = useState<HappyHourPlace[] | null>(null);
   const [loadingExtraPlaces, setLoadingExtraPlaces] = useState(false);
 
-  // Lazy-load non-happy-hour places only if user unchecks "Has happy hour"
+  const handleModeChange = useCallback((nextMode: FinderMode) => {
+    setMode(nextMode);
+    if (nextMode === "value") {
+      setShowHasHappyHour(false);
+      setSortBy((prev) => (prev === "distance" ? "distance" : "value"));
+    } else if (nextMode === "happy_hour") {
+      setShowHasHappyHour(true);
+      setMaxMealPrice(null);
+      setTierFilter("all");
+      setSortBy((prev) => (prev === "value" ? "name" : prev));
+    } else {
+      setShowHasHappyHour(false);
+    }
+  }, []);
+
+  // Lazy-load non-happy-hour places only if user switches to All or unchecks "Has happy hour"
   useEffect(() => {
-    if (showHasHappyHour || !allPlacesCsvUrl || extraPlaces !== null || loadingExtraPlaces) {
+    if (showHasHappyHour || mode === "value" || !allPlacesCsvUrl || extraPlaces !== null || loadingExtraPlaces) {
       return;
     }
     let cancelled = false;
     setLoadingExtraPlaces(true);
     fetch(allPlacesCsvUrl)
-      .then((res) => (res.ok ? res.text() : ''))
+      .then((res) => (res.ok ? res.text() : ""))
       .then((csvText) => {
         if (cancelled || !csvText) return;
         const parsed = Papa.parse<HappyHourPlace>(csvText, {
@@ -62,7 +104,7 @@ export default function HappyHourFinder({
           skipEmptyLines: true,
         });
         const existingIds = new Set(
-          restaurants.map((r) => r.place_id?.trim()).filter(Boolean)
+          restaurants.map((r) => r.place_id?.trim()).filter(Boolean),
         );
         const existingNames = new Set(restaurants.map((r) => r.restaurant_name));
         const additions: HappyHourPlace[] = [];
@@ -72,10 +114,14 @@ export default function HappyHourFinder({
           if ((pid && existingIds.has(pid)) || existingNames.has(row.restaurant_name)) {
             continue;
           }
-          const lat = parseFloat(row.latitude ?? '');
-          const lng = parseFloat(row.longitude ?? '');
+          const lat = parseFloat(row.latitude ?? "");
+          const lng = parseFloat(row.longitude ?? "");
           const neighborhood = !isNaN(lat) && !isNaN(lng) ? getNeighborhoodId(lat, lng) : undefined;
-          if (neighborhoodLinkMode && initialNeighborhood && neighborhood !== initialNeighborhood) {
+          if (
+            neighborhoodLinkMode &&
+            initialNeighborhood &&
+            !matchesNeighborhood(neighborhood, row.address, initialNeighborhood)
+          ) {
             continue;
           }
           additions.push({ ...row, neighborhood });
@@ -91,7 +137,16 @@ export default function HappyHourFinder({
     return () => {
       cancelled = true;
     };
-  }, [showHasHappyHour, allPlacesCsvUrl, extraPlaces, loadingExtraPlaces, restaurants, neighborhoodLinkMode, initialNeighborhood]);
+  }, [
+    showHasHappyHour,
+    mode,
+    allPlacesCsvUrl,
+    extraPlaces,
+    loadingExtraPlaces,
+    restaurants,
+    neighborhoodLinkMode,
+    initialNeighborhood,
+  ]);
 
   const allLoadedRestaurants = useMemo(() => {
     if (!extraPlaces || extraPlaces.length === 0) return restaurants;
@@ -110,18 +165,18 @@ export default function HappyHourFinder({
     const currentDayIndex = date.getDay();
     const dayDiff = dayIndex - currentDayIndex;
     date.setDate(date.getDate() + dayDiff);
-    const [hours, minutes] = selectedTime.split(':').map(Number);
+    const [hours, minutes] = selectedTime.split(":").map(Number);
     date.setHours(hours, minutes, 0, 0);
     return date;
   }, [selectedDay, selectedTime]);
 
   const handleGetLocation = useCallback(() => {
-    if (typeof window !== 'undefined' && !window.isSecureContext) {
-      setLocationError('Location access requires a secure connection (HTTPS or localhost).');
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setLocationError("Location access requires a secure connection (HTTPS or localhost).");
       return;
     }
     if (!navigator.geolocation) {
-      setLocationError('Geolocation is not supported by your browser');
+      setLocationError("Geolocation is not supported by your browser");
       return;
     }
     setLocationLoading(true);
@@ -129,34 +184,34 @@ export default function HappyHourFinder({
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setUserLocation({ lat: position.coords.latitude, lng: position.coords.longitude });
-        setSortBy('distance');
+        setSortBy("distance");
         setLocationLoading(false);
       },
       (err) => {
-        let message = 'Unable to retrieve your location';
+        let message = "Unable to retrieve your location";
         switch (err.code) {
           case err.PERMISSION_DENIED:
-            message = 'Location access denied. Please enable location services in your browser settings.';
+            message = "Location access denied. Please enable location services in your browser settings.";
             break;
           case err.POSITION_UNAVAILABLE:
-            message = 'Location information unavailable';
+            message = "Location information unavailable";
             break;
           case err.TIMEOUT:
-            message = 'Location request timed out';
+            message = "Location request timed out";
             break;
         }
         setLocationError(message);
         setLocationLoading(false);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
   }, []);
 
   const handleClearLocation = useCallback(() => {
     setUserLocation(null);
-    setSortBy('name');
+    setSortBy(mode === "value" ? "value" : "name");
     setLocationError(null);
-  }, []);
+  }, [mode]);
 
   const coveredNeighborhoods = useMemo(() => {
     if (coveredNeighborhoodIds) {
@@ -175,99 +230,173 @@ export default function HappyHourFinder({
     return ids;
   }, [allLoadedRestaurants, coveredNeighborhoodIds]);
 
+  const valueMealCount = useMemo(() => {
+    return allLoadedRestaurants.filter((r) => {
+      const isActive = hasHappyHour(r) && isHappyHourActive(r.happy_hour_times, selectedDateTime);
+      const ev = evaluateMealValue(r, isActive, tierBenchmarks);
+      return ev.hasValueData && ev.passesQualityFloor;
+    }).length;
+  }, [allLoadedRestaurants, selectedDateTime, tierBenchmarks]);
+
   const sortedAndFilteredRestaurants = useMemo(() => {
-    let filtered = allLoadedRestaurants.filter((restaurant) => {
-      const hasHH = hasHappyHour(restaurant);
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
-        const nameMatch = restaurant.restaurant_name.toLowerCase().includes(query);
-        const addressMatch = restaurant.address.toLowerCase().includes(query);
-        if (!nameMatch && !addressMatch) return false;
-      }
-      if (selectedNeighborhood && restaurant.neighborhood !== selectedNeighborhood) {
-        return false;
-      }
-      const isActive = hasHH && isHappyHourActive(restaurant.happy_hour_times, selectedDateTime);
-      if (showHasHappyHour && !hasHH) return false;
-      if (showHappyHourNow && !isActive) return false;
-      return true;
-    });
-    if (sortBy === 'distance' && userLocation) {
-      filtered = sortByDistance(filtered, userLocation.lat, userLocation.lng);
+    const scored = allLoadedRestaurants
+      .map((restaurant) => {
+        const hasHH = hasHappyHour(restaurant);
+        const isActive = hasHH && isHappyHourActive(restaurant.happy_hour_times, selectedDateTime);
+        const valueEval = evaluateMealValue(restaurant, isActive, tierBenchmarks);
+        return { restaurant, hasHH, isActive, valueEval };
+      })
+      .filter(({ restaurant, hasHH, isActive, valueEval }) => {
+        if (searchQuery) {
+          const query = searchQuery.toLowerCase();
+          const nameMatch = restaurant.restaurant_name.toLowerCase().includes(query);
+          const addressMatch = restaurant.address.toLowerCase().includes(query);
+          const dishMatch = (restaurant.value_menu?.key_dishes ?? []).some((d) =>
+            d.name.toLowerCase().includes(query),
+          );
+          if (!nameMatch && !addressMatch && !dishMatch) return false;
+        }
+
+        if (
+          selectedNeighborhood &&
+          !matchesNeighborhood(restaurant.neighborhood, restaurant.address, selectedNeighborhood)
+        ) {
+          return false;
+        }
+
+        if (mode === "value") {
+          if (!valueEval.hasValueData || !valueEval.passesQualityFloor) return false;
+        }
+
+        if (showHasHappyHour && !hasHH) return false;
+        if (showHappyHourNow && !isActive) return false;
+
+        if (maxMealPrice !== null) {
+          if (valueEval.effectiveMealPrice === null || valueEval.effectiveMealPrice > maxMealPrice) {
+            return false;
+          }
+        }
+
+        if (tierFilter !== "all") {
+          if (tierFilter === "upscale_steal") {
+            if (!valueEval.isUpscaleSteal) return false;
+          } else if (valueEval.tier !== tierFilter) {
+            return false;
+          }
+        }
+
+        return true;
+      });
+
+    if (sortBy === "distance" && userLocation) {
+      return sortByDistance(
+        scored.map((s) => s.restaurant),
+        userLocation.lat,
+        userLocation.lng,
+      );
     }
-    return filtered;
-  }, [allLoadedRestaurants, selectedDay, selectedTime, showHasHappyHour, showHappyHourNow, searchQuery, sortBy, userLocation, selectedDateTime, selectedNeighborhood]);
+
+    if (sortBy === "value") {
+      return scored
+        .sort((a, b) => {
+          if (b.valueEval.internalRank !== a.valueEval.internalRank) {
+            return b.valueEval.internalRank - a.valueEval.internalRank;
+          }
+          const pa = a.valueEval.effectiveMealPrice ?? 999;
+          const pb = b.valueEval.effectiveMealPrice ?? 999;
+          return pa - pb;
+        })
+        .map((s) => s.restaurant);
+    }
+
+    return scored.map((s) => s.restaurant);
+  }, [
+    allLoadedRestaurants,
+    selectedDateTime,
+    tierBenchmarks,
+    searchQuery,
+    selectedNeighborhood,
+    mode,
+    showHasHappyHour,
+    showHappyHourNow,
+    maxMealPrice,
+    tierFilter,
+    sortBy,
+    userLocation,
+  ]);
 
   const happyHourCount = allLoadedRestaurants.filter((r) => hasHappyHour(r)).length;
   const activeCount = useMemo(() => {
     return sortedAndFilteredRestaurants.filter((r) =>
-      isHappyHourActive(r.happy_hour_times, selectedDateTime)
+      isHappyHourActive(r.happy_hour_times, selectedDateTime),
     ).length;
   }, [sortedAndFilteredRestaurants, selectedDateTime]);
 
-  // Shared helper: update URL and scroll to card
-  const handlePlaceClick = useCallback((index: number) => {
-    const restaurant = sortedAndFilteredRestaurants[index];
-    if (restaurant?.place_id) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('place', restaurant.place_id);
-      window.history.pushState({}, '', url);
-    }
-    setActiveTab('list');
-    setTimeout(() => {
-      const el = document.getElementById(`restaurant-card-${index}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('ring-2', 'ring-emerald-400', 'transition-all');
-        setTimeout(() => {
-          el.classList.remove('ring-2', 'ring-emerald-400', 'transition-all');
-        }, 2500);
+  const handlePlaceClick = useCallback(
+    (index: number) => {
+      const restaurant = sortedAndFilteredRestaurants[index];
+      if (restaurant?.place_id) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("place", restaurant.place_id);
+        window.history.pushState({}, "", url);
       }
-    }, 200);
-  }, [sortedAndFilteredRestaurants]);
+      setActiveTab("list");
+      setTimeout(() => {
+        const el = document.getElementById(`restaurant-card-${index}`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.classList.add("ring-2", "ring-emerald-400", "transition-all");
+          setTimeout(() => {
+            el.classList.remove("ring-2", "ring-emerald-400", "transition-all");
+          }, 2500);
+        }
+      }, 200);
+    },
+    [sortedAndFilteredRestaurants],
+  );
 
-  const handleMarkerClick = useCallback((index: number) => {
-    const restaurant = sortedAndFilteredRestaurants[index];
-    if (restaurant?.place_id) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('place', restaurant.place_id);
-      window.history.pushState({}, '', url);
-    }
-    setActiveTab('list');
-    setTimeout(() => {
-      const el = document.getElementById(`restaurant-card-${index}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('ring-2', 'ring-emerald-400', 'transition-all');
-        setTimeout(() => {
-          el.classList.remove('ring-2', 'ring-emerald-400', 'transition-all');
-        }, 1500);
+  const handleMarkerClick = useCallback(
+    (index: number) => {
+      const restaurant = sortedAndFilteredRestaurants[index];
+      if (restaurant?.place_id) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("place", restaurant.place_id);
+        window.history.pushState({}, "", url);
       }
-    }, 150);
-  }, [sortedAndFilteredRestaurants]);
+      setActiveTab("list");
+      setTimeout(() => {
+        const el = document.getElementById(`restaurant-card-${index}`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.classList.add("ring-2", "ring-emerald-400", "transition-all");
+          setTimeout(() => {
+            el.classList.remove("ring-2", "ring-emerald-400", "transition-all");
+          }, 1500);
+        }
+      }, 150);
+    },
+    [sortedAndFilteredRestaurants],
+  );
 
-  // Scroll to card when ?place=xxx is in URL (initial load, back/forward nav, or manual URL change)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === "undefined") return;
 
     const scrollToPlace = () => {
       const params = new URLSearchParams(window.location.search);
-      const placeId = params.get('place');
+      const placeId = params.get("place");
       if (!placeId) return;
 
-      const index = sortedAndFilteredRestaurants.findIndex(
-        (r) => r.place_id === placeId
-      );
+      const index = sortedAndFilteredRestaurants.findIndex((r) => r.place_id === placeId);
       if (index === -1) return;
 
-      setActiveTab('list');
+      setActiveTab("list");
       const timer = setTimeout(() => {
         const el = document.getElementById(`restaurant-card-${index}`);
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.classList.add('ring-2', 'ring-emerald-400', 'transition-all');
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.classList.add("ring-2", "ring-emerald-400", "transition-all");
           setTimeout(() => {
-            el.classList.remove('ring-2', 'ring-emerald-400', 'transition-all');
+            el.classList.remove("ring-2", "ring-emerald-400", "transition-all");
           }, 2500);
         }
       }, 250);
@@ -276,28 +405,88 @@ export default function HappyHourFinder({
 
     const cleanup = scrollToPlace();
     const handlePopState = () => scrollToPlace();
-    window.addEventListener('popstate', handlePopState);
+    window.addEventListener("popstate", handlePopState);
 
     return () => {
-      window.removeEventListener('popstate', handlePopState);
-      if (cleanup) cleanup;
+      window.removeEventListener("popstate", handlePopState);
+      if (cleanup) cleanup();
     };
   }, [sortedAndFilteredRestaurants]);
 
-  const switchTab = useCallback((tab: 'list' | 'map') => {
+  const switchTab = useCallback((tab: "list" | "map") => {
     setActiveTab(tab);
-    if (tab === 'map') {
+    if (tab === "map") {
       setHasMountedMap(true);
     }
   }, []);
 
   return (
-    <div className="space-y-8">
-      {/* Search & Filters */}
-      <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+    <div className="space-y-6">
+      {/* Mode Switcher + Search & Filters */}
+      <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-4">
+        {/* Top Row: Segmented Mode Switcher */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Browse mode"
+            className="inline-grid grid-cols-3 bg-gray-200/75 p-1 rounded-lg text-xs sm:text-sm font-semibold w-full sm:w-auto"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "value"}
+              onClick={() => handleModeChange("value")}
+              className={`px-3.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                mode === "value"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              Best Value{valueMealCount > 0 ? ` (${valueMealCount})` : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "happy_hour"}
+              onClick={() => handleModeChange("happy_hour")}
+              className={`px-3.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                mode === "happy_hour"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              Happy Hours
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "all"}
+              onClick={() => handleModeChange("all")}
+              className={`px-3.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                mode === "all"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              All Places
+            </button>
+          </div>
+
+          {mode === "value" && (
+            <div className="text-xs text-gray-500">
+              Area sit-down median:{" "}
+              <strong className="text-gray-900">${tierBenchmarks.casual}</strong> · 4.2★+ quality floor
+            </div>
+          )}
+        </div>
+
+        {/* Search, Day, Time & HH Toggles */}
         <div className="flex flex-col md:flex-row flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-[200px]">
-            <label htmlFor="search-input" className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+          <div className="flex-1 min-w-[200px] w-full">
+            <label
+              htmlFor="search-input"
+              className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
+            >
               Search
             </label>
             <input
@@ -310,7 +499,10 @@ export default function HappyHourFinder({
             />
           </div>
           <div className="w-full md:w-auto">
-            <label htmlFor="day-select" className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+            <label
+              htmlFor="day-select"
+              className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
+            >
               Day
             </label>
             <select
@@ -320,12 +512,17 @@ export default function HappyHourFinder({
               className="w-full md:w-auto bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
             >
               {DAYS.map((day) => (
-                <option key={day} value={day}>{day}</option>
+                <option key={day} value={day}>
+                  {day}
+                </option>
               ))}
             </select>
           </div>
           <div className="w-full md:w-auto">
-            <label htmlFor="time-select" className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
+            <label
+              htmlFor="time-select"
+              className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
+            >
               Time
             </label>
             <select
@@ -336,7 +533,13 @@ export default function HappyHourFinder({
             >
               {Array.from({ length: 24 }, (_, i) => (
                 <option key={i} value={`${i.toString().padStart(2, "0")}:00`}>
-                  {i === 0 ? "12:00 AM" : i < 12 ? `${i}:00 AM` : i === 12 ? "12:00 PM" : `${i - 12}:00 PM`}
+                  {i === 0
+                    ? "12:00 AM"
+                    : i < 12
+                      ? `${i}:00 AM`
+                      : i === 12
+                        ? "12:00 PM"
+                        : `${i - 12}:00 PM`}
                 </option>
               ))}
             </select>
@@ -364,6 +567,59 @@ export default function HappyHourFinder({
             </label>
           </div>
         </div>
+
+        {/* Budget & Dining Tier Quick Chips (shown when Value Meals exist) */}
+        {(mode === "value" || valueMealCount > 0) && (
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-200/70">
+            <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">
+              Meal Cap
+            </span>
+            {BUDGET_OPTIONS.map((opt) => {
+              const active = maxMealPrice === opt.cap;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setMaxMealPrice(opt.cap)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    active
+                      ? "bg-amber-100 text-amber-900 border-amber-300 font-semibold"
+                      : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+
+            <span className="text-gray-300 mx-1 hidden sm:inline">|</span>
+
+            {(
+              [
+                { id: "all", label: "All Tiers" },
+                { id: "quick", label: "Quick / Counter" },
+                { id: "casual", label: "Sit-Down" },
+                { id: "upscale_steal", label: "$$$ HH Steal" },
+              ] as { id: TierFilter; label: string }[]
+            ).map((t) => {
+              const active = tierFilter === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTierFilter(t.id)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    active
+                      ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
+                      : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Neighborhood Coverage Badges */}
@@ -377,24 +633,34 @@ export default function HappyHourFinder({
       {/* Stats, Controls & Tabs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <p className="text-sm text-gray-500">
-          Showing {sortedAndFilteredRestaurants.length} {sortedAndFilteredRestaurants.length === 1 ? "place" : "places"}
+          Showing {sortedAndFilteredRestaurants.length}{" "}
+          {sortedAndFilteredRestaurants.length === 1 ? "place" : "places"}
           {loadingExtraPlaces && " (loading all venues...)"}
           {sortedAndFilteredRestaurants.length > 0 && (
-            <> &middot; {happyHourCount} with Happy Hour &middot; <span className="text-emerald-600 font-bold">{activeCount} Active Now</span></>
+            <>
+              {" "}
+              &middot; {happyHourCount} with Happy Hour &middot;{" "}
+              <span className="text-emerald-600 font-bold">{activeCount} Active Now</span>
+            </>
           )}
         </p>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <label htmlFor="sort-select" className="text-sm text-gray-500">Sort by</label>
+            <label htmlFor="sort-select" className="text-sm text-gray-500">
+              Sort by
+            </label>
             <select
               id="sort-select"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'name' | 'distance')}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
               className="text-sm bg-white border border-gray-200 rounded-md px-2 py-1 text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
             >
+              <option value="value">Best Value</option>
               <option value="name">Name</option>
-              <option value="distance" disabled={!userLocation}>Distance</option>
+              <option value="distance" disabled={!userLocation}>
+                Distance
+              </option>
             </select>
           </div>
 
@@ -405,8 +671,16 @@ export default function HappyHourFinder({
               className="inline-flex items-center gap-1.5 text-sm bg-emerald-600 text-white px-3 py-1.5 rounded-md hover:bg-emerald-700 disabled:opacity-50 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+                />
               </svg>
               {locationLoading ? "Getting location..." : "Use my location"}
             </button>
@@ -414,36 +688,46 @@ export default function HappyHourFinder({
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 text-sm text-emerald-600 font-medium">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+                  />
                 </svg>
                 Location active
               </span>
-              <button onClick={handleClearLocation} className="text-sm text-gray-400 hover:text-gray-600">Clear</button>
+              <button onClick={handleClearLocation} className="text-sm text-gray-400 hover:text-gray-600">
+                Clear
+              </button>
             </div>
           )}
 
           {/* View Tabs */}
           <div className="flex rounded-md border border-gray-200 overflow-hidden">
             <button
-              onClick={() => switchTab('list')}
+              onClick={() => switchTab("list")}
               className={`px-3 py-1.5 text-sm font-medium transition-colors ${
-                activeTab === 'list'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-white text-gray-600 hover:bg-gray-50'
+                activeTab === "list"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-white text-gray-600 hover:bg-gray-50"
               }`}
-              aria-pressed={activeTab === 'list'}
+              aria-pressed={activeTab === "list"}
             >
               List
             </button>
             <button
-              onClick={() => switchTab('map')}
+              onClick={() => switchTab("map")}
               className={`px-3 py-1.5 text-sm font-medium transition-colors border-l border-gray-200 ${
-                activeTab === 'map'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-white text-gray-600 hover:bg-gray-50'
+                activeTab === "map"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-white text-gray-600 hover:bg-gray-50"
               }`}
-              aria-pressed={activeTab === 'map'}
+              aria-pressed={activeTab === "map"}
             >
               Map
             </button>
@@ -456,23 +740,25 @@ export default function HappyHourFinder({
       )}
 
       {/* Content */}
-      <div data-testid="list-view" className={activeTab === 'list' ? 'block' : 'hidden'}>
+      <div data-testid="list-view" className={activeTab === "list" ? "block" : "hidden"}>
         <RestaurantList
           restaurants={sortedAndFilteredRestaurants}
           selectedDateTime={selectedDateTime}
           selectedDay={selectedDay}
+          tierBenchmarks={tierBenchmarks}
           onPlaceClick={handlePlaceClick}
         />
       </div>
 
-      {(activeTab === 'map' || hasMountedMap) && (
-        <div data-testid="map-view" className={activeTab === 'map' ? 'block' : 'hidden'}>
+      {(activeTab === "map" || hasMountedMap) && (
+        <div data-testid="map-view" className={activeTab === "map" ? "block" : "hidden"}>
           <RestaurantMap
             restaurants={sortedAndFilteredRestaurants}
             selectedDateTime={selectedDateTime}
             userLocation={userLocation}
+            tierBenchmarks={tierBenchmarks}
             onMarkerClick={handleMarkerClick}
-            isVisible={activeTab === 'map'}
+            isVisible={activeTab === "map"}
           />
         </div>
       )}

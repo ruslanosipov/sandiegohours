@@ -5,6 +5,7 @@ import HappyHourFinder from '@/app/components/HappyHourFinder';
 import {
   getNeighborhoodBySlug,
   getNeighborhoodPath,
+  matchesNeighborhood,
 } from '@/app/data/neighborhoods';
 import { SITE_URL, buildItemListJsonLd, getSiteData } from '@/lib/restaurants';
 
@@ -63,13 +64,14 @@ export default async function NeighborhoodPage({ params }: PageProps) {
   }
 
   const {
-    happyHourRestaurants,
+    initialRestaurants,
     coveredNeighborhoodIds,
     coveredNeighborhoods,
+    tierBenchmarks,
   } = await getSiteData();
 
-  const localRestaurants = happyHourRestaurants.filter(
-    (r) => r.neighborhood === neighborhood.id
+  const localRestaurants = initialRestaurants.filter((r) =>
+    matchesNeighborhood(r.neighborhood, r.address, neighborhood.id),
   );
   const pageUrl = `${SITE_URL}${getNeighborhoodPath(neighborhood.slug)}`;
 
@@ -145,6 +147,7 @@ export default async function NeighborhoodPage({ params }: PageProps) {
           coveredNeighborhoodIds={coveredNeighborhoodIds}
           neighborhoodLinkMode={true}
           allPlacesCsvUrl="/happy_hours.csv"
+          tierBenchmarks={tierBenchmarks}
         />
 
         {/* Sibling Neighborhood Links */}

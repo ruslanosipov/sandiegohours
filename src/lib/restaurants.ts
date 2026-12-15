@@ -1,16 +1,24 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { parse } from 'csv-parse/sync';
-import { HappyHourPlace } from '@/types/happy-hour';
+import { HappyHourPlace, TierBenchmarks, ValueMenuData } from '@/types/happy-hour';
 import { hasHappyHour } from '@/lib/happy-hour-utils';
+import { DEFAULT_TIER_BENCHMARKS, computeTierBenchmarks } from '@/lib/value-parity';
 import {
   COVERAGE_THRESHOLD,
   NEIGHBORHOODS,
   Neighborhood,
   getNeighborhoodId,
+  matchesNeighborhood,
 } from '@/app/data/neighborhoods';
 
 export const SITE_URL = 'https://sandiegohours.com';
+
+interface ValueMenusFile {
+  generated_at?: string;
+  neighborhood_benchmarks?: Record<string, TierBenchmarks>;
+  venues?: Record<string, ValueMenuData & { place_id?: string; restaurant_name?: string }>;
+}
 
 interface MenuDataRow {
   place_id?: string;
@@ -132,35 +140,83 @@ export async function getAllRestaurants(): Promise<HappyHourPlace[]> {
     console.log('Menu data not loaded yet:', error);
   }
 
+  // Merge full-menu value dining data (public/value_menus.json)
+  try {
+    const valuePath = path.join(process.cwd(), 'public', 'value_menus.json');
+    const valueContent = await fs.readFile(valuePath, 'utf-8');
+    const valueJson = JSON.parse(valueContent) as ValueMenusFile;
+    const venues = valueJson.venues ?? {};
+
+    const valueByPlaceId = new Map<string, ValueMenuData>();
+    const valueByName = new Map<string, ValueMenuData>();
+    for (const [key, v] of Object.entries(venues)) {
+      if (!v) continue;
+      const entry: ValueMenuData = {
+        dining_tier: v.dining_tier,
+        meal_price_usd: v.meal_price_usd ?? null,
+        hh_meal_price_usd: v.hh_meal_price_usd ?? null,
+        menu_source_url: v.menu_source_url,
+        freshness_date: v.freshness_date,
+        key_dishes: Array.isArray(v.key_dishes) ? v.key_dishes : [],
+      };
+      const pid = (v.place_id || key).trim();
+      if (pid) valueByPlaceId.set(pid, entry);
+      if (v.restaurant_name) valueByName.set(v.restaurant_name, entry);
+    }
+
+    for (const restaurant of records) {
+      const pid = restaurant.place_id?.trim();
+      const vm =
+        (pid && valueByPlaceId.get(pid)) ||
+        valueByName.get(restaurant.restaurant_name);
+      if (vm) {
+        restaurant.value_menu = vm;
+      }
+    }
+  } catch {
+    // Optional file before value-menu pass has run
+  }
+
   return records;
 }
 
 export function computeCoveredNeighborhoodIds(restaurants: HappyHourPlace[]): string[] {
-  const counts = new Map<string, number>();
-  for (const r of restaurants) {
-    if (r.neighborhood) {
-      counts.set(r.neighborhood, (counts.get(r.neighborhood) ?? 0) + 1);
+  return NEIGHBORHOODS.filter((n) => {
+    let count = 0;
+    for (const r of restaurants) {
+      if (matchesNeighborhood(r.neighborhood, r.address, n.id)) {
+        count += 1;
+        if (count >= COVERAGE_THRESHOLD) return true;
+      }
     }
-  }
-  return NEIGHBORHOODS
-    .filter((n) => (counts.get(n.id) ?? 0) >= COVERAGE_THRESHOLD)
-    .map((n) => n.id);
+    return false;
+  }).map((n) => n.id);
 }
 
 export interface SiteData {
   allRestaurants: HappyHourPlace[];
   happyHourRestaurants: HappyHourPlace[];
+  initialRestaurants: HappyHourPlace[];
   coveredNeighborhoodIds: string[];
   coveredNeighborhoods: Neighborhood[];
+  tierBenchmarks: TierBenchmarks;
   latestFreshnessDate: string | undefined;
 }
 
 export async function getSiteData(): Promise<SiteData> {
   const allRestaurants = await getAllRestaurants();
   const happyHourRestaurants = allRestaurants.filter((r) => hasHappyHour(r));
+  // Include venues that have either Happy Hour OR parsed Value Meal data in initial payload
+  const initialRestaurants = allRestaurants.filter(
+    (r) => hasHappyHour(r) || Boolean(r.value_menu && r.value_menu.key_dishes.length > 0),
+  );
   const coveredNeighborhoodIds = computeCoveredNeighborhoodIds(allRestaurants);
   const coveredSet = new Set(coveredNeighborhoodIds);
   const coveredNeighborhoods = NEIGHBORHOODS.filter((n) => coveredSet.has(n.id));
+  const tierBenchmarks =
+    initialRestaurants.length > 0
+      ? computeTierBenchmarks(allRestaurants)
+      : DEFAULT_TIER_BENCHMARKS;
 
   let latestFreshnessDate: string | undefined;
   for (const r of allRestaurants) {
@@ -172,8 +228,10 @@ export async function getSiteData(): Promise<SiteData> {
   return {
     allRestaurants,
     happyHourRestaurants,
+    initialRestaurants,
     coveredNeighborhoodIds,
     coveredNeighborhoods,
+    tierBenchmarks,
     latestFreshnessDate,
   };
 }

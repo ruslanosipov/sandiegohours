@@ -1,3 +1,29 @@
+export type DiningTier = 'quick' | 'casual' | 'upscale';
+
+export type DishWindow = 'all_day' | 'lunch' | 'happy_hour';
+
+export interface ValueDish {
+  name: string;
+  price: number;
+  window: DishWindow;
+  note?: string;
+}
+
+export interface ValueMenuData {
+  dining_tier: DiningTier;
+  meal_price_usd?: number | null;
+  hh_meal_price_usd?: number | null;
+  menu_source_url?: string;
+  freshness_date?: string;
+  key_dishes: ValueDish[];
+}
+
+export interface TierBenchmarks {
+  quick: number;
+  casual: number;
+  upscale: number;
+}
+
 export interface HappyHourPlace {
   restaurant_name: string;
   address: string;
@@ -25,6 +51,8 @@ export interface HappyHourPlace {
   cheapest_food_price?: number;
   menu_summary?: string;
   menu_url?: string;
+  // Value dining data (parsed full menu + HH meal pricing)
+  value_menu?: ValueMenuData;
 }
 
 export interface ParsedHappyHour {

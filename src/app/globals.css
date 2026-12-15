@@ -40,6 +40,94 @@ body {
   background-color: #9ca3af;
 }
 
+/* Dollar price pill pins for value-parsed venues */
+.leaflet-marker-icon.price-marker {
+  background: transparent;
+  border: none;
+}
+
+.leaflet-marker-icon.price-marker .price-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transform: translate(-50%, -50%);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transition: transform 0.12s ease;
+}
+
+.leaflet-marker-icon.price-marker .price-pin:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  z-index: 999;
+}
+
+.leaflet-marker-icon.price-marker.hh-active .price-pin {
+  background-color: #059669;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+.leaflet-marker-icon.price-marker.value-meal .price-pin {
+  background-color: #ffffff;
+  color: #111827;
+  border: 2px solid #d97706;
+}
+
+.marker-popup .popup-meal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.marker-popup .popup-meal-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background-color: #111827;
+  color: #ffffff;
+}
+
+.marker-popup .popup-meal-badge.hh {
+  background-color: #059669;
+}
+
+.marker-popup .popup-dishes {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.marker-popup .popup-dish-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #1f2937;
+}
+
+.marker-popup .popup-dish-line + .popup-dish-line {
+  margin-top: 3px;
+}
+
+.marker-popup .popup-dish-price {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .leaflet-marker-icon.custom-marker.user-location .marker-pin {
   width: 14px;
   height: 14px;

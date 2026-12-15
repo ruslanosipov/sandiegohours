@@ -1,13 +1,20 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { HappyHourPlace } from "@/types/happy-hour";
+import React, { useEffect, useMemo, useRef } from "react";
+import { HappyHourPlace, TierBenchmarks } from "@/types/happy-hour";
 import { hasHappyHour, isHappyHourActive } from "@/lib/happy-hour-utils";
+import {
+  DEFAULT_TIER_BENCHMARKS,
+  evaluateMealValue,
+  formatDishPrice,
+  formatMealBadgePrice,
+} from "@/lib/value-parity";
 
 interface RestaurantMapProps {
   restaurants: HappyHourPlace[];
   selectedDateTime: Date;
   userLocation: { lat: number; lng: number } | null;
+  tierBenchmarks?: TierBenchmarks;
   onMarkerClick: (index: number) => void;
   isVisible: boolean;
 }
@@ -27,6 +34,8 @@ interface MapPoint {
   index: number;
   restaurant: HappyHourPlace;
   isActive: boolean;
+  effectiveMealPrice: number | null;
+  isUsingHhPrice: boolean;
 }
 
 const MIN_CLUSTER_ZOOM = 15; // disable clustering above this zoom
@@ -35,13 +44,15 @@ function clusterPoints(
   L: any,
   map: any,
   points: MapPoint[],
-  cellSize: number = 20
-): ({ type: "cluster"; lat: number; lng: number; count: number; hasActive: boolean; points: MapPoint[] } | { type: "single"; point: MapPoint })[] {
+  cellSize: number = 22
+): (
+  | { type: "cluster"; lat: number; lng: number; count: number; hasActive: boolean; points: MapPoint[] }
+  | { type: "single"; point: MapPoint }
+)[] {
   if (points.length === 0) return [];
 
   const zoom = map.getZoom();
-  // Zoom-aware cell size: larger cells when zoomed out, smaller when zoomed in
-  const adjustedCellSize = cellSize * Math.pow(2, 13 - zoom); // 13 is default zoom
+  const adjustedCellSize = cellSize * Math.pow(2, 13 - zoom);
 
   const projected = points.map((p) => ({
     point: p,
@@ -62,7 +73,6 @@ function clusterPoints(
 
   for (const cell of grid.values()) {
     if (zoom >= MIN_CLUSTER_ZOOM || cell.length === 1) {
-      // At high zoom, never cluster — show individual markers
       for (const c of cell) {
         results.push({ type: "single", point: c.point });
       }
@@ -89,7 +99,8 @@ function renderMarkers(
   map: any,
   layerGroup: any,
   restaurants: HappyHourPlace[],
-  selectedDateTime: Date
+  selectedDateTime: Date,
+  tierBenchmarks: TierBenchmarks
 ) {
   layerGroup.clearLayers();
 
@@ -100,7 +111,16 @@ function renderMarkers(
     if (!isNaN(lat) && !isNaN(lng)) {
       const hasHH = hasHappyHour(restaurant);
       const isActive = hasHH && isHappyHourActive(restaurant.happy_hour_times, selectedDateTime);
-      points.push({ lat, lng, index, restaurant, isActive });
+      const valueEval = evaluateMealValue(restaurant, isActive, tierBenchmarks);
+      points.push({
+        lat,
+        lng,
+        index,
+        restaurant,
+        isActive,
+        effectiveMealPrice: valueEval.hasValueData ? valueEval.effectiveMealPrice : null,
+        isUsingHhPrice: valueEval.isUsingHhPrice,
+      });
     }
   });
 
@@ -110,23 +130,59 @@ function renderMarkers(
     if (item.type === "single") {
       const { point } = item;
       const hasHH = hasHappyHour(point.restaurant);
-      const statusClass = point.isActive ? "active" : "inactive";
 
-      const icon = L.divIcon({
-        className: `custom-marker ${statusClass}`,
-        html: `<div class="marker-pin"></div>`,
-        iconSize: [24, 24],
-        iconAnchor: [12, 12],
-      });
+      let icon;
+      if (point.effectiveMealPrice !== null) {
+        const rounded = Math.round(point.effectiveMealPrice);
+        const pinVariant = point.isActive ? "hh-active" : "value-meal";
+        icon = L.divIcon({
+          className: `price-marker ${pinVariant}`,
+          html: `<div class="price-pin">$${rounded}</div>`,
+          iconSize: [44, 24],
+          iconAnchor: [22, 12],
+        });
+      } else {
+        const statusClass = point.isActive ? "active" : "inactive";
+        icon = L.divIcon({
+          className: `custom-marker ${statusClass}`,
+          html: `<div class="marker-pin"></div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+      }
 
       const marker = L.marker([point.lat, point.lng], { icon });
 
+      const dishes = point.restaurant.value_menu?.key_dishes?.slice(0, 2) ?? [];
+      const dishesHtml =
+        dishes.length > 0
+          ? `<div class="popup-dishes">${dishes
+              .map(
+                (d) =>
+                  `<div class="popup-dish-line"><span>${escapeHtml(d.name)}</span><span class="popup-dish-price">${escapeHtml(
+                    formatDishPrice(d.price)
+                  )}</span></div>`
+              )
+              .join("")}</div>`
+          : "";
+
+      const mealBadgeHtml =
+        point.effectiveMealPrice !== null
+          ? `<span class="popup-meal-badge ${point.isUsingHhPrice ? "hh" : ""}">${escapeHtml(
+              formatMealBadgePrice(point.effectiveMealPrice)
+            )} ${point.isUsingHhPrice ? "HH" : "meal"}</span>`
+          : "";
+
       const popupHtml = `
         <div class="marker-popup">
-          <h4>${escapeHtml(point.restaurant.restaurant_name)}</h4>
+          <div class="popup-meal-row">
+            <h4>${escapeHtml(point.restaurant.restaurant_name)}</h4>
+            ${mealBadgeHtml}
+          </div>
           <span class="popup-status ${point.isActive ? "active" : "inactive"}">
-            ${point.isActive ? "Active now" : hasHH ? "Not active now" : "No Happy Hour"}
+            ${point.isActive ? "Active now" : hasHH ? "Not active now" : "All-Day Value"}
           </span>
+          ${dishesHtml}
           ${point.restaurant.menu_summary ? `<div class="popup-deals">${escapeHtml(point.restaurant.menu_summary)}</div>` : ""}
           <div class="popup-link" data-index="${point.index}">View details</div>
         </div>
@@ -171,6 +227,7 @@ export default function RestaurantMap({
   restaurants,
   selectedDateTime,
   userLocation,
+  tierBenchmarks = DEFAULT_TIER_BENCHMARKS,
   onMarkerClick,
   isVisible,
 }: RestaurantMapProps) {
@@ -182,9 +239,16 @@ export default function RestaurantMap({
   const onMarkerClickRef = useRef(onMarkerClick);
   const restaurantsRef = useRef(restaurants);
   const selectedDateTimeRef = useRef(selectedDateTime);
+  const tierBenchmarksRef = useRef(tierBenchmarks);
   onMarkerClickRef.current = onMarkerClick;
   restaurantsRef.current = restaurants;
   selectedDateTimeRef.current = selectedDateTime;
+  tierBenchmarksRef.current = tierBenchmarks;
+
+  const hasAnyPricePins = useMemo(
+    () => restaurants.some((r) => Boolean(r.value_menu && r.value_menu.key_dishes.length > 0)),
+    [restaurants],
+  );
 
   // Initialize map once when container becomes visible
   useEffect(() => {
@@ -216,16 +280,29 @@ export default function RestaurantMap({
       layerGroupRef.current = layerGroup;
       LRef.current = L;
 
-      renderMarkers(L, map, layerGroup, restaurantsRef.current, selectedDateTimeRef.current);
+      renderMarkers(
+        L,
+        map,
+        layerGroup,
+        restaurantsRef.current,
+        selectedDateTimeRef.current,
+        tierBenchmarksRef.current
+      );
       fitToBounds(map, restaurantsRef.current);
 
-      // Use refs so zoomend always reads latest data
       map.on("zoomend", () => {
         const latestL = LRef.current;
         const latestMap = mapInstanceRef.current;
         const latestLayerGroup = layerGroupRef.current;
         if (!latestL || !latestMap || !latestLayerGroup) return;
-        renderMarkers(latestL, latestMap, latestLayerGroup, restaurantsRef.current, selectedDateTimeRef.current);
+        renderMarkers(
+          latestL,
+          latestMap,
+          latestLayerGroup,
+          restaurantsRef.current,
+          selectedDateTimeRef.current,
+          tierBenchmarksRef.current
+        );
       });
     };
 
@@ -234,7 +311,11 @@ export default function RestaurantMap({
     return () => {
       cancelled = true;
       if (map) {
-        try { map.remove(); } catch { /* ignore */ }
+        try {
+          map.remove();
+        } catch {
+          /* ignore */
+        }
       }
       mapInstanceRef.current = null;
       layerGroupRef.current = null;
@@ -247,15 +328,15 @@ export default function RestaurantMap({
     };
   }, [isVisible]);
 
-  // Update markers and bounds when restaurants or time changes
+  // Update markers when restaurants or time changes
   useEffect(() => {
     const map = mapInstanceRef.current;
     const layerGroup = layerGroupRef.current;
     const L = LRef.current;
     if (!map || !layerGroup || !L) return;
 
-    renderMarkers(L, map, layerGroup, restaurants, selectedDateTime);
-  }, [restaurants, selectedDateTime]);
+    renderMarkers(L, map, layerGroup, restaurants, selectedDateTime, tierBenchmarks);
+  }, [restaurants, selectedDateTime, tierBenchmarks]);
 
   // Invalidate size when visibility changes to visible
   useEffect(() => {
@@ -308,10 +389,28 @@ export default function RestaurantMap({
   }, []);
 
   return (
-    <div
-      ref={mapContainerRef}
-      data-testid="restaurant-map"
-      className="w-full h-[600px] rounded-lg border border-gray-200"
-    />
+    <div className="relative">
+      <div
+        ref={mapContainerRef}
+        data-testid="restaurant-map"
+        className="w-full h-[600px] rounded-lg border border-gray-200"
+      />
+      {hasAnyPricePins && (
+        <div className="absolute top-3 right-3 z-[400] bg-white/95 backdrop-blur-xs border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-1 pointer-events-none">
+          <div className="flex items-center gap-1.5">
+            <span className="px-1.5 py-0 rounded-full bg-emerald-600 text-white font-bold text-[10px]">
+              $15
+            </span>
+            <span className="font-medium text-gray-700">HH Active Now</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="px-1.5 py-0 rounded-full bg-white text-gray-900 border border-amber-500 font-bold text-[10px]">
+              $14
+            </span>
+            <span className="font-medium text-gray-700">All-Day Meal</span>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -88,21 +88,58 @@ Rules:
 MENU_IMAGE_PROMPT = """This is a happy hour menu image from {restaurant_name}.
 {schedule_block}
 Extract drink and food items with prices from this happy hour menu image.
+ONLY include items and prices you can actually read in the image. If the image is a logo, photo of food without prices, or unreadable, return null for drink and food and "" for short_summary.
 
 Return JSON in this exact format:
 {{
-  "drink": {{"name": "cheapest happy-hour drink with price", "price": 5.00}},
-  "food": {{"name": "cheapest happy-hour food with price", "price": 6.00}},
-  "short_summary": "$6 beers, $8 cocktails, $8 burgers and sliders"
+  "drink": {{"name": "<cheapest happy-hour drink from image>", "price": 0.00}},
+  "food": {{"name": "<cheapest happy-hour food from image>", "price": 0.00}},
+  "short_summary": "<comma-separated summary of actual HH items read from image, under 15 words>"
 }}
 
 Rules:
+- NEVER invent items or prices not visible in the image
 - Find the CHEAPEST qualifying happy-hour drink and CHEAPEST qualifying happy-hour food
 - Include 3-5 popular happy-hour items in short_summary
 - short_summary must be UNDER 15 words
 - Order by price: cheapest first
 - Use "and" before last item
-- If no items found, return null/empty"""
+- If no items with prices are readable in the image, return {{"drink": null, "food": null, "short_summary": ""}}"""
+
+
+VALUE_MENU_PROMPT = """Analyze this restaurant menu text for {restaurant_name} to identify realistic meal pricing and standout value dishes.
+{context_block}
+Menu content:
+{text}
+
+CRITICAL ANTI-HALLUCINATION RULES:
+1. ONLY extract dishes and dollar prices EXPLICITLY written in the menu content above.
+2. NEVER invent, estimate, or copy dishes or prices that are not present in the text.
+3. Ignore drinks, sauces, sides (like fries, chips & salsa, edamame, bread, soup cup), kids items, and desserts when computing meal_price_usd. Focus on FILLING MAINS / FULL MEALS (burgers, sandwiches, burritos, pastas, bowls, ramen, pho, entrées, pizza, or a 3-taco / 2-small-plate meal).
+4. If the text has fewer than 2 real priced food items (or is an error/loading/reservation-only page), return meal_price_usd: null and key_dishes: [].
+
+Determine:
+- dining_tier:
+  - "quick": counter-service, taco shop, deli, bakery, fast-casual
+  - "casual": sit-down neighborhood restaurant, pub, cantina, diner, pizzeria, ramen/sushi sit-down
+  - "upscale": fine dining, steakhouse, cocktail lounge, chef-driven seafood/Italian (entrees typically $28+)
+- meal_price_usd: realistic median price (number) for 1 filling regular-menu main/meal (null if only happy-hour or no regular food prices appear).
+- hh_meal_price_usd: realistic price (number) for a filling happy-hour meal (e.g. 1 HH burger/entrée, or 3x HH tacos, or 2x substantial HH plates), ONLY if explicit happy-hour food prices appear in the text; otherwise null.
+- key_dishes: up to 3 best-value filling dishes actually listed in the text (prioritize hearty full-meal dishes priced well for their category, or premium proteins/handmade items at standout prices). Each object:
+  - "name": exact dish name from menu (concise, <= 45 chars)
+  - "price": exact numeric price from menu (e.g. 14.5)
+  - "window": "all_day" | "lunch" | "happy_hour"
+  - "note": short factual cue <= 8 words (e.g. "Full burger with fries", "3 tacos + drink under $14 HH")
+
+Return JSON ONLY in this exact format:
+{{
+  "dining_tier": "casual",
+  "meal_price_usd": 16.5,
+  "hh_meal_price_usd": null,
+  "key_dishes": [
+    {{"name": "<exact dish from text>", "price": 15.0, "window": "all_day", "note": "<short factual cue>"}}
+  ]
+}}"""
 
 
 HAPPY_HOUR_IMAGE_PROMPT = """This image is from {restaurant_name}'s website.
@@ -169,4 +206,27 @@ def format_menu_prompt(
         restaurant_name=restaurant_name,
         text=text,
         schedule_block=schedule_block,
+    )
+
+
+def format_value_menu_prompt(
+    restaurant_name: str,
+    text: str,
+    price_level: Optional[str] = None,
+    happy_hour_times: Optional[str] = None,
+    generative_summary: Optional[str] = None,
+) -> str:
+    """Format the full-menu value dining analysis prompt."""
+    ctx_lines = []
+    if price_level:
+        ctx_lines.append(f"Google price level: {price_level}")
+    if generative_summary:
+        ctx_lines.append(f"Venue summary: {generative_summary}")
+    if happy_hour_times and str(happy_hour_times).strip():
+        ctx_lines.append(f"Known happy hour schedule: {str(happy_hour_times).strip()}")
+    context_block = ("\n".join(ctx_lines) + "\n") if ctx_lines else ""
+    return VALUE_MENU_PROMPT.format(
+        restaurant_name=restaurant_name,
+        context_block=context_block,
+        text=text,
     )

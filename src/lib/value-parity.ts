@@ -1,0 +1,218 @@
+import { DiningTier, HappyHourPlace, TierBenchmarks } from '@/types/happy-hour';
+
+export const DEFAULT_TIER_BENCHMARKS: TierBenchmarks = {
+  quick: 15,
+  casual: 24,
+  upscale: 40,
+};
+
+export const BAYESIAN_PRIOR_RATING = 4.3;
+export const BAYESIAN_PRIOR_REVIEWS = 150;
+export const VALUE_QUALITY_FLOOR = 4.2;
+
+export interface MealValueEvaluation {
+  hasValueData: boolean;
+  tier: DiningTier;
+  tierLabel: string;
+  bayesianRating: number;
+  rawRating: number;
+  reviewCount: number;
+  passesQualityFloor: boolean;
+  /** Real meal price currently relevant (uses HH meal price when HH is active & cheaper) */
+  effectiveMealPrice: number | null;
+  allDayMealPrice: number | null;
+  hhMealPrice: number | null;
+  isUsingHhPrice: boolean;
+  /** Expected neighborhood meal price for this dining tier & quality */
+  expectedPrice: number;
+  /** Positive dollar savings vs expected benchmark (expectedPrice - effectiveMealPrice) */
+  dollarSavings: number | null;
+  /** Fraction below expected price; used ONLY for internal ranking, never displayed as a score */
+  pctBelowParity: number | null;
+  /** True when an upscale ($$$/$$$$) room offers a sub-$24 HH meal */
+  isUpscaleSteal: boolean;
+  /** Internal hidden ranking key (higher = stronger value) */
+  internalRank: number;
+}
+
+export function getTierLabel(tier: DiningTier): string {
+  switch (tier) {
+    case 'quick':
+      return 'Quick / Counter';
+    case 'casual':
+      return 'Sit-Down';
+    case 'upscale':
+      return 'Upscale';
+  }
+}
+
+/**
+ * Bayesian-adjusted rating shrinks sparse review counts toward the San Diego
+ * mean (4.3★) so a 4.5★ workhorse with 5,000 reviews beats a 4.8★ with 15.
+ */
+export function computeBayesianRating(rating: number, reviewCount: number): number {
+  if (!Number.isFinite(rating) || rating <= 0) return 0;
+  const v = Math.max(0, Number.isFinite(reviewCount) ? reviewCount : 0);
+  return (
+    (v / (v + BAYESIAN_PRIOR_REVIEWS)) * rating +
+    (BAYESIAN_PRIOR_REVIEWS / (v + BAYESIAN_PRIOR_REVIEWS)) * BAYESIAN_PRIOR_RATING
+  );
+}
+
+const QUICK_COUNTER_NAME_RE =
+  /\b(coffee|roasters?|caf[eé]|deli|bakery|juicery|tacos?|express|xpress|market|bistro\s*cafe|donut|bagel|sandwich)\b/i;
+
+export function inferDiningTier(place: HappyHourPlace): DiningTier {
+  const pl = (place.price_level || '').toUpperCase();
+  if (pl === 'PRICE_LEVEL_EXPENSIVE' || pl === 'PRICE_LEVEL_VERY_EXPENSIVE') {
+    return 'upscale';
+  }
+  // Counter/cafe/deli/$ spots should compete against Quick/Counter ($15),
+  // never against full-service Sit-Down ($24) benchmarks.
+  if (pl === 'PRICE_LEVEL_INEXPENSIVE' || QUICK_COUNTER_NAME_RE.test(place.restaurant_name || '')) {
+    return 'quick';
+  }
+  if (place.value_menu?.dining_tier) {
+    return place.value_menu.dining_tier;
+  }
+  const mp = place.value_menu?.meal_price_usd;
+  if (typeof mp === 'number' && mp > 0) {
+    if (mp >= 30) return 'upscale';
+    if (mp <= 14) return 'quick';
+  }
+  return 'casual';
+}
+
+/**
+ * Compute expected neighborhood meal price for a restaurant of a given dining
+ * tier and Bayesian quality rating (+6% per +0.1★ above 4.3★, clamped).
+ */
+export function computeExpectedMealPrice(
+  tier: DiningTier,
+  bayesianRating: number,
+  benchmarks: TierBenchmarks = DEFAULT_TIER_BENCHMARKS,
+): number {
+  const base = benchmarks[tier] ?? DEFAULT_TIER_BENCHMARKS.casual;
+  const delta = bayesianRating > 0 ? (bayesianRating - BAYESIAN_PRIOR_RATING) * 0.6 : 0;
+  const clampedDelta = Math.max(-0.15, Math.min(0.25, delta));
+  return Math.round(base * (1 + clampedDelta));
+}
+
+/**
+ * Dynamically compute tier medians from loaded restaurants when enough parsed
+ * samples exist, falling back cleanly to San Diego Downtown defaults.
+ */
+export function computeTierBenchmarks(restaurants: HappyHourPlace[]): TierBenchmarks {
+  const buckets: Record<DiningTier, number[]> = { quick: [], casual: [], upscale: [] };
+  for (const r of restaurants) {
+    const vm = r.value_menu;
+    if (vm?.meal_price_usd && vm.meal_price_usd > 0) {
+      buckets[vm.dining_tier].push(vm.meal_price_usd);
+    }
+  }
+  const median = (vals: number[], fallback: number) => {
+    if (vals.length < 8) return fallback;
+    const sorted = [...vals].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const raw = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+    return Math.round(raw);
+  };
+  return {
+    quick: Math.max(14, median(buckets.quick, DEFAULT_TIER_BENCHMARKS.quick)),
+    casual: Math.max(22, median(buckets.casual, DEFAULT_TIER_BENCHMARKS.casual)),
+    upscale: Math.max(38, median(buckets.upscale, DEFAULT_TIER_BENCHMARKS.upscale)),
+  };
+}
+
+/**
+ * Evaluate a restaurant's concrete dollar value against its expected tier+quality
+ * benchmark. Produces real dollar figures for display and a hidden rank for sorting.
+ */
+export function evaluateMealValue(
+  place: HappyHourPlace,
+  isHappyHourActiveNow: boolean,
+  benchmarks: TierBenchmarks = DEFAULT_TIER_BENCHMARKS,
+): MealValueEvaluation {
+  const rawRating = parseFloat(place.rating || '') || 0;
+  const reviewCount = parseInt(place.review_count || '', 10) || 0;
+  const bayesianRating = computeBayesianRating(rawRating, reviewCount);
+  const passesQualityFloor = rawRating > 0 && bayesianRating >= VALUE_QUALITY_FLOOR;
+
+  const tier = inferDiningTier(place);
+  const expectedPrice = computeExpectedMealPrice(tier, bayesianRating, benchmarks);
+
+  const vm = place.value_menu;
+  const allDayMealPrice =
+    vm?.meal_price_usd && vm.meal_price_usd > 0 ? Math.round(vm.meal_price_usd * 100) / 100 : null;
+  const hhMealPrice =
+    vm?.hh_meal_price_usd && vm.hh_meal_price_usd > 0
+      ? Math.round(vm.hh_meal_price_usd * 100) / 100
+      : null;
+
+  let effectiveMealPrice: number | null = null;
+  let isUsingHhPrice = false;
+
+  if (isHappyHourActiveNow && hhMealPrice !== null) {
+    if (allDayMealPrice === null || hhMealPrice < allDayMealPrice) {
+      effectiveMealPrice = hhMealPrice;
+      isUsingHhPrice = true;
+    } else {
+      effectiveMealPrice = allDayMealPrice;
+    }
+  } else if (allDayMealPrice !== null) {
+    effectiveMealPrice = allDayMealPrice;
+  } else if (hhMealPrice !== null) {
+    effectiveMealPrice = hhMealPrice;
+    isUsingHhPrice = true;
+  }
+
+  const hasValueData = effectiveMealPrice !== null && (vm?.key_dishes?.length ?? 0) > 0;
+  const dollarSavings =
+    effectiveMealPrice !== null ? Math.round(expectedPrice - effectiveMealPrice) : null;
+  const pctBelowParity =
+    effectiveMealPrice !== null && expectedPrice > 0
+      ? (expectedPrice - effectiveMealPrice) / expectedPrice
+      : null;
+
+  const isUpscaleSteal =
+    tier === 'upscale' && hhMealPrice !== null && hhMealPrice <= 24;
+
+  // Internal hidden sort rank (never surfaced to user)
+  let internalRank = -999;
+  if (hasValueData && pctBelowParity !== null) {
+    // Confidence multiplier rewards well-reviewed, higher-rated places gently
+    const qualityFactor = passesQualityFloor ? 1 + (bayesianRating - VALUE_QUALITY_FLOOR) * 0.5 : 0.25;
+    // Slight bonus if HH deal is active right now
+    const liveBonus = isUsingHhPrice && isHappyHourActiveNow ? 0.05 : 0;
+    internalRank = (pctBelowParity + liveBonus) * qualityFactor;
+  }
+
+  return {
+    hasValueData,
+    tier,
+    tierLabel: getTierLabel(tier),
+    bayesianRating,
+    rawRating,
+    reviewCount,
+    passesQualityFloor,
+    effectiveMealPrice,
+    allDayMealPrice,
+    hhMealPrice,
+    isUsingHhPrice,
+    expectedPrice,
+    dollarSavings,
+    pctBelowParity,
+    isUpscaleSteal,
+    internalRank,
+  };
+}
+
+/** Format a whole-dollar meal estimate like "~$15" */
+export function formatMealBadgePrice(price: number): string {
+  return `~$${Math.round(price)}`;
+}
+
+/** Format an exact dish price like "$13.50" or "$14" */
+export function formatDishPrice(price: number): string {
+  return Number.isInteger(price) ? `$${price}` : `$${price.toFixed(2)}`;
+}

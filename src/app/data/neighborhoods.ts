@@ -17,6 +17,7 @@ export const NEIGHBORHOODS: Neighborhood[] = [
   { id: 'hillcrest', slug: 'hillcrest', label: 'Hillcrest', south: 32.735, west: -117.170, north: 32.760, east: -117.145 },
   { id: 'little_italy', slug: 'little-italy', label: 'Little Italy', south: 32.715, west: -117.170, north: 32.730, east: -117.155 },
   { id: 'gaslamp', slug: 'gaslamp', label: 'Gaslamp', south: 32.705, west: -117.165, north: 32.720, east: -117.155 },
+  { id: 'downtown', slug: 'downtown', label: 'Downtown', south: 32.702, west: -117.175, north: 32.728, east: -117.142 },
   { id: 'pacific_beach', slug: 'pacific-beach', label: 'Pacific Beach', south: 32.785, west: -117.260, north: 32.805, east: -117.230 },
   { id: 'ocean_beach', slug: 'ocean-beach', label: 'Ocean Beach', south: 32.735, west: -117.260, north: 32.755, east: -117.235 },
   { id: 'mission_valley', slug: 'mission-valley', label: 'Mission Valley', south: 32.755, west: -117.200, north: 32.775, east: -117.170 },
@@ -50,4 +51,24 @@ export function getNeighborhoodById(id: string): Neighborhood | undefined {
 export function getNeighborhoodPath(idOrSlug: string): string {
   const n = NEIGHBORHOODS.find((item) => item.id === idOrSlug || item.slug === idOrSlug);
   return `/happy-hours/${n ? n.slug : idOrSlug}`;
+}
+
+const DOWNTOWN_SUB_IDS = new Set(['downtown', 'gaslamp', 'little_italy']);
+
+/**
+ * Check if a restaurant belongs to the selected neighborhood filter.
+ * Selecting 'downtown' encompasses all 92101 sub-areas (Downtown, Gaslamp, Little Italy).
+ */
+export function matchesNeighborhood(
+  neighborhood: string | undefined,
+  address: string | undefined,
+  selectedId: string | undefined,
+): boolean {
+  if (!selectedId) return true;
+  if (neighborhood === selectedId) return true;
+  if (selectedId === 'downtown') {
+    if (neighborhood && DOWNTOWN_SUB_IDS.has(neighborhood)) return true;
+    if (address && address.includes('92101')) return true;
+  }
+  return false;
 }
