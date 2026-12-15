@@ -92,22 +92,29 @@ def scrub_happy_hours_csv(path: Path = HAPPY_HOURS_CSV) -> int:
 
 _NON_MEAL_VENUE_RE = (
     "ice cream", "salt & straw", "juicery", "juice", "wine shop", "wine bank",
-    "winehouse", "vino carta", "cigar", "hookah", "gaslamp quarter",
-    "comedy", "barber", "pub crawl", "grocery", "ralphs", "observatory",
-    "starbucks", "dunkin", "7-eleven", "liquor",
+    "winehouse", "vino carta", "cigar", "hookah", "tabac", "tobacco", "smoke shop",
+    "vape", "boba", "cannabis", "dispensary", "nail", "salon", "spa ", "massage",
+    "gaslamp quarter", "comedy", "barber", "pub crawl", "skatepark", "recreation",
+    "grocery", "ralphs", "observatory", "starbucks", "dunkin", "7-eleven", "liquor",
 )
 
 NEIGHBORHOOD_BOUNDS = {
     "north_park": (32.745, -117.135, 32.755, -117.115),
-    "south_park": (32.720, -117.135, 32.745, -117.115),
-    "normal_heights": (32.755, -117.135, 32.775, -117.115),
+    "south_park": (32.715, -117.142, 32.745, -117.115),
+    "normal_heights": (32.755, -117.135, 32.775, -117.110),
+    "university_heights": (32.752, -117.150, 32.768, -117.133),
+    "bankers_hill": (32.725, -117.172, 32.743, -117.152),
     "hillcrest": (32.735, -117.170, 32.760, -117.145),
     "little_italy": (32.715, -117.170, 32.730, -117.155),
     "gaslamp": (32.705, -117.165, 32.720, -117.155),
     "downtown": (32.702, -117.175, 32.728, -117.142),
+    "kensington_talmadge": (32.755, -117.112, 32.778, -117.075),
+    "little_saigon": (32.735, -117.115, 32.756, -117.075),
     "ocean_beach": (32.735, -117.260, 32.755, -117.235),
-    "mission_valley": (32.755, -117.200, 32.775, -117.170),
-    "convoy": (32.820, -117.160, 32.835, -117.140),
+    "mission_valley": (32.755, -117.200, 32.782, -117.130),
+    "clairemont": (32.785, -117.225, 32.835, -117.165),
+    "convoy": (32.805, -117.165, 32.845, -117.125),
+    "sd_corridor": (32.702, -117.225, 32.845, -117.075),
 }
 
 
@@ -221,7 +228,9 @@ async def main_async(args: argparse.Namespace) -> None:
         print("ERROR: OPENROUTER_API_KEY is not set.")
         sys.exit(1)
 
-    existing = load_existing_value_menus() if args.resume else {}
+    out_path = Path(args.out) if args.out else VALUE_MENUS_JSON
+    existing = load_existing_value_menus(out_path) if args.resume else {}
+    base_existing = load_existing_value_menus(VALUE_MENUS_JSON) if args.resume and out_path != VALUE_MENUS_JSON else {}
     scope = "all" if args.all else args.neighborhood
     candidates = load_restaurants(neighborhood=scope, min_rating=args.min_rating)
 
@@ -229,6 +238,7 @@ async def main_async(args: argparse.Namespace) -> None:
         candidates = [
             r for r in candidates
             if (r.place_id or r.restaurant_name) not in existing
+            and (r.place_id or r.restaurant_name) not in base_existing
         ]
 
     if args.limit and args.limit > 0:
@@ -239,14 +249,14 @@ async def main_async(args: argparse.Namespace) -> None:
         f"(existing cached: {len(existing)}, scope={scope})"
     )
     if not candidates:
-        save_value_menus(existing)
+        save_value_menus(existing, out_path)
         return
 
     merged = dict(existing)
 
     async def checkpoint(new_results: Dict[str, dict], done: int, total: int) -> None:
         merged.update(new_results)
-        save_value_menus(merged)
+        save_value_menus(merged, out_path)
         print(f"  [Checkpoint] Saved {len(merged)} total venues ({done}/{total})")
 
     async with AsyncOpenRouterClient(api_key=api_key, max_concurrent=args.concurrency) as ai_client:
@@ -264,8 +274,8 @@ async def main_async(args: argparse.Namespace) -> None:
             )
 
     merged.update(new_results)
-    save_value_menus(merged)
-    print(f"Done! Saved {len(merged)} verified value-menu venues to {VALUE_MENUS_JSON}")
+    save_value_menus(merged, out_path)
+    print(f"Done! Saved {len(merged)} verified value-menu venues to {out_path}")
 
 
 def main() -> None:
@@ -283,6 +293,7 @@ def main() -> None:
     parser.add_argument("--no-resume", dest="resume", action="store_false", help="Re-parse even if already in value_menus.json.")
     parser.add_argument("--no-js", action="store_true", help="Disable Playwright JS render fallback for faster static pass.")
     parser.add_argument("--scrub-echo", action="store_true", default=True, help="Scrub legacy prompt-echo rows from menu_data.csv.")
+    parser.add_argument("--out", default="", help="Optional alternate output JSON path (for parallel sharded runs).")
     args = parser.parse_args()
     asyncio.run(main_async(args))
 

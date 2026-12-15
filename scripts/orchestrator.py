@@ -196,6 +196,7 @@ async def async_step_fetch_restaurants(
         ) as fetcher:
             restaurants = await fetcher.fetch_restaurants(
                 grid_cells=grid_cells,
+                max_results=1500 if grid_cells else 200,
                 skip_place_ids=skip_place_ids,
             )
 

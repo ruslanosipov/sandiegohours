@@ -44,22 +44,22 @@ export default async function Home() {
       />
 
       {/* Banner */}
-      <div className="bg-white pt-6 pb-4 md:pt-10 md:pb-6">
+      <div className="bg-white pt-3 pb-2 md:pt-8 md:pb-6">
         <div className="max-w-6xl mx-auto px-4 flex flex-col items-center text-center">
           <img
             src="/banner.png"
             alt="San Diego Happy Hours"
-            className="w-full max-w-2xl h-auto"
+            className="w-full max-w-[260px] sm:max-w-2xl h-auto"
           />
-          <div className="flex items-center justify-center gap-2 mt-3">
-            <h1 className="font-montserrat text-2xl md:text-3xl font-bold text-gray-900">
+          <div className="flex items-center justify-center gap-2 mt-1.5 sm:mt-3">
+            <h1 className="font-montserrat text-xl md:text-3xl font-bold text-gray-900">
               San Diego Hours
             </h1>
             <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
               + Value Meals
             </span>
           </div>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="text-xs sm:text-sm text-gray-500 mt-0.5 sm:mt-1">
             {happyHourRestaurants.length} happy hours
             {valueCount > 0 ? ` · ${valueCount} menu-parsed value meals` : ''} across {coveredNeighborhoods.length} San Diego neighborhoods
           </p>

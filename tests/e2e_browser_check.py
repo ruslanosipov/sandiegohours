@@ -56,7 +56,15 @@ def main() -> int:
         )
 
         np_first_card_y = None
-        for route in ["/", "/happy-hours/downtown", "/happy-hours/north-park"]:
+        for route in [
+            "/",
+            "/happy-hours/downtown",
+            "/happy-hours/north-park",
+            "/happy-hours/hillcrest",
+            "/happy-hours/kensington-talmadge",
+            "/happy-hours/little-saigon",
+            "/happy-hours/convoy",
+        ]:
             page.goto(f"{BASE}{route}", wait_until="networkidle")
             page.wait_for_timeout(600)
 
@@ -133,6 +141,21 @@ def main() -> int:
                         path=str(OUT / "e2e_north_park_top_375.png"),
                         full_page=True,
                         clip={"x": 0, "y": 0, "width": 375, "height": 1450},
+                    )
+            elif route in (
+                "/happy-hours/hillcrest",
+                "/happy-hours/kensington-talmadge",
+                "/happy-hours/little-saigon",
+                "/happy-hours/convoy",
+            ):
+                cards = page.locator("[id^='restaurant-card-']").count()
+                if cards == 0:
+                    failures.append(f"{route}: 0 cards rendered in Best Value mode")
+                if route == "/happy-hours/convoy":
+                    page.screenshot(
+                        path=str(OUT / "e2e_convoy_top_375.png"),
+                        full_page=True,
+                        clip={"x": 0, "y": 0, "width": 375, "height": 1350},
                     )
 
         # Re-open /happy-hours/downtown for full filter + map E2E checks

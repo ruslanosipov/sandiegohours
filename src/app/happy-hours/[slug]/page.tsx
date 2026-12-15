@@ -26,8 +26,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const { happyHourRestaurants } = await getSiteData();
-  const count = happyHourRestaurants.filter(
-    (r) => r.neighborhood === neighborhood.id
+  const count = happyHourRestaurants.filter((r) =>
+    matchesNeighborhood(r.neighborhood, r.address, neighborhood.id),
   ).length;
 
   const title = `${neighborhood.label} Happy Hours (${count} Spots & Deals)`;

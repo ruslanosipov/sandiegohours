@@ -35,7 +35,7 @@ jobs:
           node-version: 20
 
       - name: Install Python dependencies
-        run: pip install requests httpx
+        run: pip install -r requirements.txt
 
       - name: Install Node dependencies
         run: npm ci
@@ -60,7 +60,7 @@ jobs:
           GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
         run: |
           cd scripts
-          python orchestrator.py --areas north_park south_park normal_heights hillcrest little_italy gaslamp ocean_beach mission_valley --fetch-only
+          python orchestrator.py --areas downtown north_park south_park normal_heights university_heights bankers_hill hillcrest little_italy gaslamp kensington_talmadge little_saigon mission_valley clairemont convoy ocean_beach --fetch-only
 
       - name: Parse happy hours from websites
         env:
@@ -78,14 +78,22 @@ jobs:
           cd scripts
           python orchestrator.py --step=parse_menus
 
-      - name: Check for CSV changes
+      - name: Parse value dining menus
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          cd scripts
+          python orchestrator.py --step=parse_value_menus
+
+      - name: Check for data changes
         id: check_changes
         run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
           if [[ -n $(git status --porcelain public/) ]]; then
-            git add public/*.csv
-            git commit -m "chore: refresh happy hour data [$(date +%Y-%m-%d)]"
+            git add public/*.csv public/value_menus.json
+            git commit -m "chore: refresh happy hour & value dining data [$(date +%Y-%m-%d)]"
             git push
             echo "changes=true" >> $GITHUB_OUTPUT
           else

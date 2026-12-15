@@ -237,3 +237,68 @@ def test_render_pdf_pages_to_data_uris_and_vision_fallback():
     assert res is not None
     assert res["meal_price_usd"] == 15.0
     assert res["key_dishes"][0]["name"] == "Carne Asada Burrito"
+
+
+def test_prompt_echo_catches_cuisine_swapped_variants_and_scrubs_happy_hours_csv(tmp_path):
+    import csv
+    from processors.value_menus_async import is_prompt_echo_summary
+    from parse_value_menus import scrub_happy_hours_csv
+
+    assert is_prompt_echo_summary("$6 beers, $7 samosas, $8 cocktails, and $9 appetizers")
+    assert is_prompt_echo_summary("$6 beers, $8 cocktails, $8 sushi rolls, and $8 appetizers")
+    assert not is_prompt_echo_summary("$5 draft beers and $11 carne asada nachos")
+
+    csv_file = tmp_path / "happy_hours.csv"
+    with csv_file.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(
+            f,
+            fieldnames=[
+                "restaurant_name", "cheapest_drink", "cheapest_drink_price",
+                "cheapest_food", "cheapest_food_price", "menu_summary",
+            ],
+        )
+        w.writeheader()
+        w.writerow({
+            "restaurant_name": "Lazy eye coffee",
+            "cheapest_drink": "Beer",
+            "cheapest_drink_price": "6.0",
+            "cheapest_food": "Burger",
+            "cheapest_food_price": "8.0",
+            "menu_summary": "$6 beers, $6 fries, $8 cocktails, and $8 burgers",
+        })
+        w.writerow({
+            "restaurant_name": "Real Pub",
+            "cheapest_drink": "IPA",
+            "cheapest_drink_price": "5.0",
+            "cheapest_food": "Wings",
+            "cheapest_food_price": "10.0",
+            "menu_summary": "$5 IPAs and $10 wings",
+        })
+
+    cleared = scrub_happy_hours_csv(csv_file)
+    assert cleared == 1
+    with csv_file.open("r", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 2
+    assert rows[0]["restaurant_name"] == "Lazy eye coffee"
+    assert rows[0]["menu_summary"] == ""
+    assert rows[0]["cheapest_drink"] == ""
+    assert rows[1]["menu_summary"] == "$5 IPAs and $10 wings"
+
+
+def test_sanitize_drops_boba_drinks_and_scales_single_unit_bao_nigiri():
+    from processors.value_menus_async import sanitize_value_record
+
+    rec = {
+        "restaurant_name": "Convoy Noodle & Tea",
+        "meal_price_usd": 4.5,
+        "hh_meal_price_usd": None,
+        "key_dishes": [
+            {"name": "Brown Sugar Milk Tea Boba", "price": 6.5, "window": "all_day", "note": "Drink"},
+            {"name": "Pork Belly Bao", "price": 4.5, "window": "all_day", "note": "Single steamed bun"},
+        ],
+    }
+    cleaned = sanitize_value_record(rec)
+    assert cleaned is not None
+    assert [d["name"] for d in cleaned["key_dishes"]] == ["Pork Belly Bao"]
+    assert cleaned["meal_price_usd"] == 13.5  # 3x single bao for a full meal

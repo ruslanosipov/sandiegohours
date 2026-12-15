@@ -42,7 +42,7 @@ DEFAULT_BBOX = {
     "south": 32.64,   # Division St area
     "west": -117.28,  # Pacific Coast
     "north": 32.88,   # UCSD / Torrey Pines
-    "east": -117.08,  # ~54th St / I-15
+    "east": -117.06,  # ~54th St / College Ave
 }
 
 # Minimum cell size in miles before we stop subdividing
@@ -63,7 +63,8 @@ TIER2_KEYWORDS = [
     "sports bar", "lounge", "taproom", "distillery",
     "seafood restaurant", "steakhouse", "sushi restaurant",
     "mexican restaurant", "italian restaurant", "american restaurant",
-    "thai restaurant", "burgers", "bbq", "pizza",
+    "thai restaurant", "vietnamese restaurant", "korean restaurant",
+    "chinese restaurant", "ramen", "tacos", "burgers", "bbq", "pizza",
 ]
 
 # Generic "container" types that Google always appends to every place.
@@ -89,7 +90,8 @@ EXCLUDED_TYPES = {
     "breakfast_restaurant", "brunch_restaurant",
     # Non-food retail & services
     "gas_station", "convenience_store", "supermarket", "grocery_store",
-    "pharmacy", "bank", "atm", "car_repair", "parking",
+    "pharmacy", "bank", "atm", "car_repair", "car_dealer", "parking",
+    "beauty_salon", "hair_care", "nail_salon", "barber_shop", "spa", "massage",
     # Public amenities / institutions
     "park", "school", "hospital", "library",
     "place_of_worship", "local_government_office", "museum",
@@ -111,17 +113,22 @@ HAPPY_HOUR_POSITIVE_TYPES = {
 
 # Neighborhood presets (south, west, north, east)
 NEIGHBORHOOD_PRESETS: Dict[str, GridCell] = {
+    "downtown": GridCell(32.702, -117.175, 32.728, -117.142),
     "north_park": GridCell(32.745, -117.135, 32.770, -117.115),
-    "south_park": GridCell(32.720, -117.135, 32.745, -117.115),
-    "normal_heights": GridCell(32.755, -117.135, 32.775, -117.115),
+    "south_park": GridCell(32.715, -117.142, 32.745, -117.115),
+    "normal_heights": GridCell(32.755, -117.135, 32.775, -117.110),
+    "university_heights": GridCell(32.752, -117.150, 32.768, -117.133),
+    "bankers_hill": GridCell(32.725, -117.172, 32.743, -117.152),
     "hillcrest": GridCell(32.735, -117.170, 32.760, -117.145),
     "little_italy": GridCell(32.715, -117.170, 32.730, -117.155),
     "gaslamp": GridCell(32.705, -117.165, 32.720, -117.155),
+    "kensington_talmadge": GridCell(32.755, -117.112, 32.778, -117.075),
+    "little_saigon": GridCell(32.735, -117.115, 32.756, -117.075),
     "pacific_beach": GridCell(32.785, -117.260, 32.805, -117.230),
     "ocean_beach": GridCell(32.735, -117.260, 32.755, -117.235),
-    "mission_valley": GridCell(32.755, -117.200, 32.775, -117.170),
-    "clairemont": GridCell(32.790, -117.210, 32.815, -117.180),
-    "convoy": GridCell(32.820, -117.160, 32.835, -117.140),  # Kearny Mesa / Convoy
+    "mission_valley": GridCell(32.755, -117.200, 32.782, -117.130),
+    "clairemont": GridCell(32.785, -117.225, 32.835, -117.165),
+    "convoy": GridCell(32.805, -117.165, 32.845, -117.125),  # Kearny Mesa / Convoy
     "la_jolla": GridCell(32.830, -117.280, 32.860, -117.240),
     "utc": GridCell(32.860, -117.240, 32.880, -117.220),
 }

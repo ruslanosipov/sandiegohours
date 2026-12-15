@@ -3,6 +3,7 @@ import {
   NEIGHBORHOODS,
   COVERAGE_THRESHOLD,
   getNeighborhoodBySlug,
+  getNeighborhoodId,
   getNeighborhoodPath,
 } from '../src/app/data/neighborhoods';
 import {
@@ -47,6 +48,18 @@ describe('Neighborhood slugs & SEO helpers', () => {
     expect(np?.label).toBe('North Park');
     expect(getNeighborhoodPath('north_park')).toBe('/happy-hours/north-park');
     expect(getNeighborhoodPath('little-italy')).toBe('/happy-hours/little-italy');
+    expect(getNeighborhoodBySlug('kensington-talmadge')?.id).toBe('kensington_talmadge');
+    expect(getNeighborhoodBySlug('little-saigon')?.id).toBe('little_saigon');
+    expect(getNeighborhoodBySlug('university-heights')?.id).toBe('university_heights');
+    expect(getNeighborhoodBySlug('bankers-hill')?.id).toBe('bankers_hill');
+  });
+
+  it('covers key San Diego proper corridors with no dead-zone gaps', () => {
+    expect(getNeighborhoodId(32.758, -117.141)).toBe('university_heights'); // Park Blvd between Hillcrest & North Park
+    expect(getNeighborhoodId(32.732, -117.160)).toBe('bankers_hill');       // 5th Ave north of Little Italy
+    expect(getNeighborhoodId(32.763, -117.095)).toBe('kensington_talmadge'); // Adams Ave / El Cajon Blvd Talmadge
+    expect(getNeighborhoodId(32.748, -117.095)).toBe('little_saigon');      // El Cajon Blvd Little Saigon / City Heights
+    expect(getNeighborhoodId(32.825, -117.155)).toBe('convoy');             // Convoy St Kearny Mesa
   });
 
   it('computes covered neighborhoods using COVERAGE_THRESHOLD', () => {

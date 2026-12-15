@@ -363,11 +363,14 @@ _NON_FOOD_DISH_RE = re.compile(
     r'\b(tote bag|t-shirt|hoodie|merch|gift card|4-pack|6-pack|collab|ticket|wine club|'
     r'sauvignon|pinot noir|malbec|sangria|old fashioned|irish coffee|lemonade|margarita|'
     r'negroni|martini|mojito|spritz|paloma|manhattan|cocktail|vodka|bourbon|mezcal|tequila|'
+    r'sake|soju|chokara|milk tea|boba|matcha latte|iced coffee|cold brew|thai tea|'
+    r'manicure|pedicure|pedi|massage|facial|indica|sativa|cannabis|3\.5g|'
     r'pb\s*&\s*j|kids menu|segway|tour|half tray|baked alaska|lava cake|chocolate bomb)\b',
     re.IGNORECASE,
 )
 _SINGLE_UNIT_DISH_RE = re.compile(
-    r'\b(taco|tacos|quesabirria|quesibirria|skewer|skewers|slider|sliders|oyster|slice|slices)\b',
+    r'\b(taco|tacos|quesabirria|quesibirria|skewer|skewers|slider|sliders|oyster|slice|slices|'
+    r'bao|nigiri|hand roll|musubi|empanada)\b',
     re.IGNORECASE,
 )
 

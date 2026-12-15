@@ -334,7 +334,7 @@ export default function HappyHourFinder({
     userLocation,
   ]);
 
-  const happyHourCount = allLoadedRestaurants.filter((r) => hasHappyHour(r)).length;
+  const happyHourCount = sortedAndFilteredRestaurants.filter((r) => hasHappyHour(r)).length;
   const activeCount = useMemo(() => {
     return sortedAndFilteredRestaurants.filter((r) =>
       isHappyHourActive(r.happy_hour_times, selectedDateTime),
