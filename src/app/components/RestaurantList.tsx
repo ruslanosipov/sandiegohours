@@ -28,6 +28,7 @@ interface RestaurantListProps {
   tierBenchmarks?: TierBenchmarks;
   priceMode?: PriceDisplayMode;
   onPlaceClick?: (index: number) => void;
+  twoColumnDesktop?: boolean;
 }
 
 function formatSource(source: string): string {
@@ -74,6 +75,7 @@ export default function RestaurantList({
   tierBenchmarks = DEFAULT_TIER_BENCHMARKS,
   priceMode = "all_in",
   onPlaceClick,
+  twoColumnDesktop = false,
 }: RestaurantListProps) {
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
 
@@ -96,7 +98,10 @@ export default function RestaurantList({
   }
 
   return (
-    <div data-testid="restaurant-list" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <div
+      data-testid="restaurant-list"
+      className={`grid grid-cols-1 md:grid-cols-2 ${twoColumnDesktop ? "lg:grid-cols-2" : "lg:grid-cols-3"} gap-3 sm:gap-4`}
+    >
       {restaurants.map((restaurant, index) => {
         const hasHH = hasHappyHour(restaurant);
         const status = getHappyHourStatus(restaurant.happy_hour_times, selectedDateTime);
@@ -139,163 +144,140 @@ export default function RestaurantList({
             key={index}
             id={`restaurant-card-${index}`}
             className={`bg-white border border-gray-200 rounded-xl overflow-hidden flex flex-col ${
-              isActive ? "ring-1 ring-emerald-600" : ""
+              isActive ? "ring-1 ring-emerald-600 border-emerald-600" : ""
             }`}
           >
-            <div className="p-5 flex flex-col flex-1">
-              {/* Header: Name + Dollar Meal Badge / HH Status */}
-              <div className="flex items-start justify-between gap-3 mb-2">
-                {restaurant.place_id ? (
-                  <button
-                    type="button"
-                    onClick={() => onPlaceClick?.(index)}
-                    className="group text-left"
-                  >
-                    <h3 className="font-montserrat text-lg font-bold text-gray-900 leading-tight group-hover:text-emerald-700 transition-colors cursor-pointer">
+            <div className="p-3.5 sm:p-4 flex flex-col flex-1">
+              {/* Header: Name + Compact Meta on left, Price Badge + Status on right */}
+              <div className="flex items-start justify-between gap-2.5 mb-2">
+                <div className="min-w-0">
+                  {restaurant.place_id ? (
+                    <button
+                      type="button"
+                      onClick={() => onPlaceClick?.(index)}
+                      className="group text-left"
+                    >
+                      <h3 className="font-montserrat text-[15.5px] font-bold text-gray-900 leading-snug group-hover:text-emerald-700 transition-colors cursor-pointer">
+                        {restaurant.restaurant_name}
+                      </h3>
+                    </button>
+                  ) : (
+                    <h3 className="font-montserrat text-[15.5px] font-bold text-gray-900 leading-snug">
                       {restaurant.restaurant_name}
                     </h3>
-                  </button>
-                ) : (
-                  <h3 className="font-montserrat text-lg font-bold text-gray-900 leading-tight">
-                    {restaurant.restaurant_name}
-                  </h3>
-                )}
+                  )}
 
-                <div className="flex flex-col items-end shrink-0 gap-1">
+                  {/* Meta line tucked right under name */}
+                  <div className="flex items-center flex-wrap gap-x-1 gap-y-0.5 text-xs text-gray-500 mt-0.5">
+                    {restaurant.rating && (
+                      <span className="font-semibold text-gray-700">{restaurant.rating}★</span>
+                    )}
+                    {restaurant.review_count && (
+                      <span>({restaurant.review_count})</span>
+                    )}
+                    {restaurant.price_level && (
+                      <>
+                        <span className="text-gray-300">·</span>
+                        <span>{formatPriceLevel(restaurant.price_level)}</span>
+                      </>
+                    )}
+                    {valueEval.hasValueData && (
+                      <>
+                        <span className="text-gray-300">·</span>
+                        <span>{valueEval.tierLabel}</span>
+                      </>
+                    )}
+                    {restaurant.distance !== undefined && restaurant.distance !== Infinity && (
+                      <>
+                        <span className="text-gray-300">·</span>
+                        <span className="text-emerald-600 font-semibold">
+                          {formatDistance(restaurant.distance)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-end shrink-0 gap-0.5">
                   {valueEval.hasValueData && displayEffective !== null && valueEval.effectiveMealPrice !== null && (
-                    <div className="flex flex-col items-end">
+                    <span
+                      data-testid="meal-price-badge"
+                      className={`inline-flex items-baseline gap-0.5 px-2 py-0.5 rounded-md font-bold text-xs whitespace-nowrap ${
+                        valueEval.isHhPriceInactive
+                          ? "bg-gray-100 text-gray-700 border border-gray-300"
+                          : valueEval.isUsingHhPrice
+                            ? "bg-emerald-600 text-white"
+                            : "bg-gray-900 text-white"
+                      }`}
+                    >
+                      {formatMealBadgePrice(displayEffective)}{" "}
                       <span
-                        data-testid="meal-price-badge"
-                        className={`inline-flex items-baseline gap-0.5 px-2.5 py-0.5 rounded-md font-bold text-xs whitespace-nowrap ${
+                        className={`font-medium text-[10px] ${
                           valueEval.isHhPriceInactive
-                            ? "bg-gray-100 text-gray-700 border border-gray-300"
+                            ? "text-gray-500"
                             : valueEval.isUsingHhPrice
-                              ? "bg-emerald-600 text-white"
-                              : "bg-gray-900 text-white"
+                              ? "text-emerald-100"
+                              : "text-gray-300"
                         }`}
                       >
-                        {formatMealBadgePrice(displayEffective)}{" "}
-                        <span
-                          className={`font-medium text-[10px] ${
-                            valueEval.isHhPriceInactive
-                              ? "text-gray-500"
-                              : valueEval.isUsingHhPrice
-                                ? "text-emerald-100"
-                                : "text-gray-300"
-                          }`}
-                        >
-                          {isAllIn
-                            ? valueEval.isUsingHhPrice
-                              ? "HH all-in"
-                              : "all-in"
-                            : valueEval.isUsingHhPrice
-                              ? "HH"
-                              : "meal"}
-                        </span>
+                        {isAllIn
+                          ? valueEval.isUsingHhPrice
+                            ? "HH all-in"
+                            : "all-in"
+                          : valueEval.isUsingHhPrice
+                            ? "HH"
+                            : "meal"}
                       </span>
-                      {isAllIn && (
-                        <span className="text-[10px] text-gray-500 mt-0.5 whitespace-nowrap">
-                          {valueEval.isHhPriceInactive
-                            ? `HH ended · $${Math.round(valueEval.effectiveMealPrice)} menu`
-                            : `$${Math.round(valueEval.effectiveMealPrice)} menu price`}
-                        </span>
-                      )}
-                    </div>
+                    </span>
                   )}
 
                   {hasHH && statusLabel.text && (
-                    statusLabel.boxClass ? (
-                      <span
-                        className={`text-xs whitespace-nowrap px-2 py-0.5 rounded-md border ${statusLabel.boxClass} ${statusLabel.colorClass}`}
-                      >
-                        {statusLabel.text}
-                      </span>
-                    ) : (
-                      <span className={`text-xs whitespace-nowrap ${statusLabel.colorClass}`}>
-                        {statusLabel.text}
-                      </span>
-                    )
+                    <span
+                      className={`text-[11px] font-medium whitespace-nowrap ${
+                        isActive ? "text-emerald-600 font-semibold" : statusLabel.colorClass
+                      }`}
+                    >
+                      {statusLabel.text}
+                    </span>
                   )}
 
                   {!hasHH && !valueEval.hasValueData && (
-                    <span className="text-xs text-gray-400 mt-0.5 whitespace-nowrap">
+                    <span className="text-[11px] text-gray-400 whitespace-nowrap">
                       No Happy Hour
                     </span>
+                  )}
+
+                  {!hasHH && valueEval.hasValueData && (
+                    <span className="text-[10.5px] text-gray-500 whitespace-nowrap">All-Day</span>
                   )}
                 </div>
               </div>
 
-              {/* Meta line */}
-              <div className="flex items-center flex-wrap gap-x-1 gap-y-0.5 text-sm text-gray-500 mb-3">
-                {restaurant.rating && (
-                  <span className="font-medium text-gray-700">{restaurant.rating}</span>
-                )}
-                {restaurant.review_count && (
-                  <>
-                    <span className="text-gray-400">·</span>
-                    <span>{restaurant.review_count} reviews</span>
-                  </>
-                )}
-                {restaurant.price_level && (
-                  <>
-                    <span className="text-gray-400">·</span>
-                    <span>{formatPriceLevel(restaurant.price_level)}</span>
-                  </>
-                )}
-                {valueEval.hasValueData && (
-                  <>
-                    <span className="text-gray-400">·</span>
-                    <span>{valueEval.tierLabel}</span>
-                  </>
-                )}
-                {restaurant.distance !== undefined && restaurant.distance !== Infinity && (
-                  <>
-                    <span className="text-gray-400">·</span>
-                    <span className="text-emerald-600 font-medium">
-                      {formatDistance(restaurant.distance)}
-                    </span>
-                  </>
-                )}
-              </div>
-
-              {/* Generative Summary */}
-              {restaurant.generative_summary && (
-                <p className="text-xs text-gray-500 italic mb-3">{restaurant.generative_summary}</p>
-              )}
-
-              {/* Concrete Dollar Comparison Strip */}
+              {/* Inline Concrete Dollar Comparison Line (no competing box) */}
               {valueEval.hasValueData && displayEffective !== null && valueEval.effectiveMealPrice !== null && (
-                <div className="mb-3">
-                  <div
-                    className={`flex items-center justify-between gap-2 text-xs rounded-md px-2.5 py-1.5 border ${
-                      valueEval.isUpscaleSteal && valueEval.isUsingHhPrice && !valueEval.isHhPriceInactive
-                        ? "bg-emerald-50/80 border-emerald-100 text-emerald-800"
-                        : "bg-gray-50 border-gray-100 text-gray-700"
-                    }`}
-                  >
+                <div className="mb-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     {displaySavings !== null && displaySavings >= 2 ? (
                       <span
                         className={`font-semibold ${
-                          valueEval.isHhPriceInactive ? "text-gray-600" : "text-emerald-700"
+                          valueEval.isHhPriceInactive ? "text-gray-500" : "text-emerald-700"
                         }`}
                       >
                         {valueEval.isUpscaleSteal && valueEval.isUsingHhPrice
-                          ? `$$$ room · $${displaySavings} off dinner ($${displayExpected}${isAllIn ? " all-in" : ""})`
+                          ? `$$$ room · $${displaySavings} off avg ($${displayExpected})`
                           : `$${displaySavings} below ${
                               valueEval.rawRating ? `${valueEval.rawRating.toFixed(1)}★ ` : ""
-                            }area avg ($${displayExpected}${isAllIn ? " all-in" : ""})`}
+                            }avg ($${displayExpected})`}
                       </span>
                     ) : (
-                      <span className="font-medium text-gray-700">
-                        Est. meal {formatMealBadgePrice(displayEffective)} · Area avg $
-                        {displayExpected}
-                        {isAllIn ? " all-in" : ""}
+                      <span className="font-medium text-gray-600">
+                        Est. {formatMealBadgePrice(displayEffective)} · Area avg ${displayExpected}
                       </span>
                     )}
                     <button
                       type="button"
                       onClick={() => toggleSection(compareKey)}
-                      className="text-emerald-700 font-semibold whitespace-nowrap hover:underline"
+                      className="text-emerald-700 font-semibold text-[11.5px] whitespace-nowrap hover:underline"
                     >
                       {isCompareOpen ? "Hide ▴" : "Compare ▾"}
                     </button>
@@ -392,17 +374,17 @@ export default function RestaurantList({
                 </div>
               )}
 
-              {/* Best-Value Dishes (Parsed Full Menu & HH Highlights) */}
-              {vm && vm.key_dishes.length > 0 && (
+              {/* Unified Single Shaded Block: Best-Value Dishes (with inline HH Deals footer if both exist) */}
+              {vm && vm.key_dishes.length > 0 ? (
                 <div
                   data-testid="best-value-dishes"
-                  className={`rounded-lg p-3 mb-3 border ${
+                  className={`rounded-lg px-2.5 py-2 mb-2.5 border ${
                     valueEval.isUsingHhPrice && valueEval.allDayMealPrice === null
-                      ? "bg-emerald-50/80 border-emerald-200"
+                      ? "bg-emerald-50/70 border-emerald-200"
                       : "bg-amber-50/70 border-amber-200/80"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center justify-between mb-1">
                     <h4
                       className={`text-[10px] font-bold uppercase tracking-wider ${
                         valueEval.isUsingHhPrice && valueEval.allDayMealPrice === null
@@ -418,37 +400,30 @@ export default function RestaurantList({
                         href={vm.menu_source_url || restaurant.website_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[11px] text-amber-800 hover:underline font-medium"
+                        className="text-[11px] text-amber-800 hover:underline font-semibold"
                       >
-                        Full menu
+                        Full menu ↗
                       </a>
                     )}
                   </div>
-                  <div className="space-y-1.5 text-xs">
+                  <div className="text-xs">
                     {vm.key_dishes.map((dish, dIdx) => {
-                      const tag = formatWindowTag(dish.window);
+                      const isHhDish = dish.window === "happy_hour";
                       return (
                         <div
                           key={dIdx}
-                          className={`flex items-start justify-between gap-2 ${
-                            dIdx > 0 ? "pt-1.5 border-t border-amber-200/50" : ""
+                          className={`flex items-baseline justify-between gap-2 py-1 ${
+                            dIdx > 0 ? "border-t border-amber-200/50" : ""
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="text-gray-900 font-medium leading-snug">
-                              {dish.name}{" "}
-                              <span
-                                className={`inline-block text-[10px] px-1.5 py-0 rounded font-semibold align-middle ml-0.5 ${tag.className}`}
-                              >
-                                {tag.label}
+                          <span className="text-gray-900 font-medium truncate">
+                            {dish.name}
+                            {isHhDish && (
+                              <span className="inline-block text-[9.5px] px-1 py-0 rounded font-bold bg-emerald-600 text-white ml-1 align-middle">
+                                HH
                               </span>
-                            </div>
-                            {dish.note && (
-                              <div className="text-[11px] text-gray-500 leading-tight mt-0.5">
-                                {dish.note}
-                              </div>
                             )}
-                          </div>
+                          </span>
                           <span className="font-bold text-gray-900 shrink-0">
                             {formatDishPrice(dish.price)}
                           </span>
@@ -456,161 +431,157 @@ export default function RestaurantList({
                       );
                     })}
                   </div>
-                </div>
-              )}
-
-              {/* Happy Hour Accordion */}
-              {hasHH && (
-                <div className="mb-3">
-                  <button
-                    type="button"
-                    onClick={() => toggleSection(restaurant.restaurant_name)}
-                    className="w-full text-left py-2 border-b border-gray-100 flex items-start justify-between text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
-                  >
-                    <span className="flex flex-col">
-                      <span>Happy Hour</span>
-                      {!expandedSections.has(restaurant.restaurant_name) && (
-                        <span className="text-gray-400 font-normal text-xs mt-0.5">
-                          {(() => {
-                            const todayLine = normalizeHappyHourTimes(restaurant.happy_hour_times)
-                              .split(" | ")
-                              .find((line) =>
-                                line.toLowerCase().startsWith(selectedDay.toLowerCase()),
-                              );
-                            return todayLine ? todayLine : "";
-                          })()}
-                        </span>
+                  {restaurant.menu_summary && (
+                    <div className="mt-1.5 pt-1.5 border-t border-dashed border-amber-300/80 text-[11px] text-emerald-800 font-semibold leading-snug">
+                      HH:{" "}
+                      {restaurant.menu_url ? (
+                        <a
+                          href={restaurant.menu_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:underline"
+                        >
+                          {restaurant.menu_summary}
+                        </a>
+                      ) : (
+                        restaurant.menu_summary
                       )}
-                    </span>
-                    <span className="text-gray-400 text-lg leading-none mt-0.5">
-                      {expandedSections.has(restaurant.restaurant_name) ? "−" : "+"}
-                    </span>
-                  </button>
-                  {expandedSections.has(restaurant.restaurant_name) && (
-                    <div className="py-3 space-y-1 text-sm text-gray-600">
-                      {normalizeHappyHourTimes(restaurant.happy_hour_times)
-                        .split(" | ")
-                        .map((line, i) => {
-                          const dayName = line.split(":")[0].trim();
-                          const isToday = dayName.toLowerCase() === selectedDay.toLowerCase();
-                          return (
-                            <span
-                              key={i}
-                              className={`block leading-snug ${
-                                isToday ? "font-medium text-gray-900" : ""
-                              }`}
-                            >
-                              {line}
-                            </span>
-                          );
-                        })}
                     </div>
                   )}
                 </div>
+              ) : (
+                restaurant.menu_summary && (
+                  <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg px-2.5 py-2 mb-2.5">
+                    <h4 className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider mb-0.5">
+                      Happy Hour Deals
+                    </h4>
+                    {restaurant.menu_url ? (
+                      <a
+                        href={restaurant.menu_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-emerald-900 font-medium hover:underline"
+                      >
+                        {restaurant.menu_summary}
+                      </a>
+                    ) : (
+                      <p className="text-xs text-emerald-900 font-medium">{restaurant.menu_summary}</p>
+                    )}
+                  </div>
+                )
               )}
 
-              {/* Happy Hour Deals Box */}
-              {restaurant.menu_summary && (
-                <div className="bg-emerald-50 border border-emerald-100 rounded-md p-3 mb-3">
-                  <h4 className="text-xs font-semibold text-emerald-800 uppercase tracking-wide mb-1">
-                    Happy Hour Deals
-                  </h4>
-                  {restaurant.menu_url ? (
+              {/* Compact 1-Row Card Footer + Unified Hours & Info Drawer */}
+              <div className="mt-auto pt-2 border-t border-gray-100">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  {restaurant.google_maps_url ? (
                     <a
-                      href={restaurant.menu_url}
+                      href={restaurant.google_maps_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-sm text-emerald-900 font-medium hover:text-emerald-700 hover:underline decoration-emerald-600 underline-offset-2 transition-colors"
+                      className="text-gray-500 hover:text-emerald-600 hover:underline flex items-center gap-1 min-w-0 truncate"
                     >
-                      {restaurant.menu_summary}
+                      <svg
+                        className="w-3.5 h-3.5 text-gray-400 shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                        />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+                        />
+                      </svg>
+                      <span className="truncate">{simplifyAddress(restaurant.address)}</span>
                     </a>
                   ) : (
-                    <p className="text-sm text-emerald-900 font-medium">{restaurant.menu_summary}</p>
+                    <span className="text-gray-500 truncate">{simplifyAddress(restaurant.address)}</span>
                   )}
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {restaurant.phone_number && (
+                      <a
+                        href={`tel:${restaurant.phone_number}`}
+                        className="text-gray-600 hover:text-emerald-600 font-medium whitespace-nowrap text-[11px] sm:text-xs"
+                      >
+                        {restaurant.phone_number}
+                      </a>
+                    )}
+                    {restaurant.website_url && (
+                      <a
+                        href={restaurant.website_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-gray-700 hover:text-emerald-600 font-medium"
+                      >
+                        Website
+                      </a>
+                    )}
+                    {(hasHH || restaurant.regular_hours || source) && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSection(`${restaurant.restaurant_name}__hours`)}
+                        className="text-gray-500 hover:text-gray-800 font-medium whitespace-nowrap"
+                      >
+                        {hasHH ? "Happy Hour" : "Hours"}{" "}
+                        {expandedSections.has(`${restaurant.restaurant_name}__hours`) ? "▴" : "▾"}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              )}
-
-              {/* Footer: Address, Phone, Website, Source, Regular Hours */}
-              <div className="mt-auto pt-3 border-t border-gray-100">
-                {restaurant.google_maps_url ? (
-                  <a
-                    href={restaurant.google_maps_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm text-gray-500 hover:text-emerald-600 hover:underline mb-2 flex items-start gap-1.5 group"
-                  >
-                    <svg
-                      className="w-4 h-4 mt-0.5 text-gray-400 group-hover:text-emerald-500 shrink-0"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                      />
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                    </svg>
-                    <span>{simplifyAddress(restaurant.address)}</span>
-                  </a>
-                ) : (
-                  <p className="text-sm text-gray-500 mb-2">{simplifyAddress(restaurant.address)}</p>
-                )}
-
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mb-2">
-                  {restaurant.phone_number && (
-                    <a
-                      href={`tel:${restaurant.phone_number}`}
-                      className="text-gray-500 hover:text-emerald-600 underline decoration-gray-300 hover:decoration-emerald-600 transition-colors"
-                    >
-                      {restaurant.phone_number}
-                    </a>
-                  )}
-                  {restaurant.website_url && (
-                    <a
-                      href={restaurant.website_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-gray-500 hover:text-emerald-600 underline decoration-gray-300 hover:decoration-emerald-600 transition-colors"
-                    >
-                      Website
-                    </a>
-                  )}
-                </div>
-
-                <div className="text-xs text-gray-400 mb-2">
+                <span className="sr-only">
                   Source: {source}
                   {updatedDate && ` · Updated ${updatedDate}`}
-                </div>
+                </span>
 
-                {restaurant.regular_hours && (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => toggleSection(`${restaurant.restaurant_name}__regular`)}
-                      className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1 transition-colors"
-                    >
-                      <span>Regular Hours</span>
-                      <span>
-                        {expandedSections.has(`${restaurant.restaurant_name}__regular`) ? "−" : "+"}
-                      </span>
-                    </button>
-                    {expandedSections.has(`${restaurant.restaurant_name}__regular`) && (
-                      <div className="mt-2 text-xs text-gray-500 space-y-0.5">
+                {expandedSections.has(`${restaurant.restaurant_name}__hours`) && (
+                  <div className="mt-2 pt-2 border-t border-gray-100 space-y-2 text-xs text-gray-600">
+                    {hasHH && (
+                      <div>
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 mb-0.5">
+                          Happy Hour Times
+                        </div>
+                        {normalizeHappyHourTimes(restaurant.happy_hour_times)
+                          .split(" | ")
+                          .map((line, i) => {
+                            const dayName = line.split(":")[0].trim();
+                            const isToday = dayName.toLowerCase() === selectedDay.toLowerCase();
+                            return (
+                              <span
+                                key={i}
+                                className={`block leading-snug ${isToday ? "font-semibold text-gray-900" : ""}`}
+                              >
+                                {line}
+                              </span>
+                            );
+                          })}
+                      </div>
+                    )}
+                    {restaurant.regular_hours && (
+                      <div>
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500 mb-0.5">
+                          Regular Hours
+                        </div>
                         {restaurant.regular_hours.split(" | ").map((line, i) => (
-                          <span key={i} className="block">
+                          <span key={i} className="block leading-snug text-gray-500">
                             {line}
                           </span>
                         ))}
                       </div>
                     )}
+                    <div className="text-[11px] text-gray-400">
+                      Source: {source}
+                      {updatedDate && ` · Updated ${updatedDate}`}
+                      {restaurant.phone_number && ` · ${restaurant.phone_number}`}
+                    </div>
                   </div>
                 )}
               </div>

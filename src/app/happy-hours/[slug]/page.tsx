@@ -105,7 +105,7 @@ export default async function NeighborhoodPage({ params }: PageProps) {
   };
 
   return (
-    <main className="min-h-screen bg-white">
+    <main className="min-h-screen bg-gray-50/60">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
@@ -115,54 +115,30 @@ export default async function NeighborhoodPage({ params }: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
       />
 
-      {/* Header */}
-      <div className="bg-white pt-3 pb-2 md:pt-8 md:pb-6">
-        <div className="max-w-6xl mx-auto px-4">
-          <div className="flex flex-col items-center text-center">
-            <Link href="/" className="block w-full max-w-[260px] sm:max-w-xl">
-              <img
-                src="/banner.png"
-                alt="San Diego Happy Hours"
-                className="w-full h-auto"
-              />
-            </Link>
-            <nav aria-label="Breadcrumb" className="mt-1.5 sm:mt-3 text-xs text-gray-500">
-              <Link href="/" className="hover:text-emerald-700 underline">
-                All San Diego
-              </Link>
-              <span className="mx-1.5">/</span>
-              <span className="text-gray-700 font-medium">{neighborhood.label}</span>
-            </nav>
-            <h1 className="font-montserrat text-xl md:text-3xl font-bold text-gray-900 mt-0.5 sm:mt-1">
-              {neighborhood.label} {localValueCount > 0 ? 'Hours & Value Meals' : 'Happy Hours'}
-            </h1>
-            <p className="text-xs sm:text-sm text-gray-500 mt-0.5 sm:mt-1">
-              {localRestaurants.length} {localRestaurants.length === 1 ? 'spot' : 'spots'} in {neighborhood.label}, San Diego
-              {localValueCount > 0 ? ` · ${localValueCount} menu-parsed value meals` : ''}{' '}&middot; times, map &amp; deals
-            </p>
-          </div>
-        </div>
-      </div>
+      <h1 className="sr-only">
+        {neighborhood.label} {localValueCount > 0 ? 'Happy Hours & Value Meals' : 'Happy Hours'}
+      </h1>
 
-      <div className="max-w-6xl mx-auto px-4 pb-12">
-        <HappyHourFinder
-          restaurants={localRestaurants}
-          initialNeighborhood={neighborhood.id}
-          coveredNeighborhoodIds={coveredNeighborhoodIds}
-          neighborhoodLinkMode={true}
-          allPlacesCsvUrl="/happy_hours.csv"
-          tierBenchmarks={tierBenchmarks}
-          initialMode={localValueCount > 0 ? 'value' : 'happy_hour'}
-        />
+      <HappyHourFinder
+        restaurants={localRestaurants}
+        initialNeighborhood={neighborhood.id}
+        coveredNeighborhoodIds={coveredNeighborhoodIds}
+        neighborhoodLinkMode={true}
+        allPlacesCsvUrl="/happy_hours.csv"
+        tierBenchmarks={tierBenchmarks}
+        initialMode={localValueCount > 0 ? 'value' : 'happy_hour'}
+        headerStats={`${localRestaurants.length} spots in ${neighborhood.label}${localValueCount > 0 ? ` · ${localValueCount} value menus` : ''}`}
+      />
 
-        {/* Sibling Neighborhood Links */}
-        <footer className="mt-14 pt-8 border-t border-gray-200">
+      {/* Sibling Neighborhood Links */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 pb-10">
+        <footer className="mt-10 pt-6 border-t border-gray-200">
           <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
-            More San Diego Happy Hour Guides
+            More San Diego Neighborhood Guides
           </h2>
           <nav aria-label="Other San Diego neighborhoods" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             <Link href="/" className="text-emerald-700 hover:text-emerald-900 hover:underline font-medium">
-              All San Diego Happy Hours
+              All San Diego
             </Link>
             {coveredNeighborhoods
               .filter((n) => n.id !== neighborhood.id)
@@ -172,7 +148,7 @@ export default async function NeighborhoodPage({ params }: PageProps) {
                   href={getNeighborhoodPath(n.id)}
                   className="text-emerald-700 hover:text-emerald-900 hover:underline"
                 >
-                  {n.label} Happy Hours
+                  {n.label}
                 </Link>
               ))}
           </nav>

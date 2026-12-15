@@ -36,6 +36,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
     private lateinit var offlineView: LinearLayout
+    private lateinit var splashOverlay: LinearLayout
+
+    private var splashShownAtMs: Long = 0L
+    private var splashDismissed = false
 
     @Volatile
     private var mapVisible = false
@@ -74,7 +78,17 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.web_view)
         progressBar = findViewById(R.id.progress_bar)
         offlineView = findViewById(R.id.offline_view)
+        splashOverlay = findViewById(R.id.splash_overlay)
         val retryButton = findViewById<Button>(R.id.retry_button)
+
+        splashShownAtMs = android.os.SystemClock.elapsedRealtime()
+        if (savedInstanceState != null) {
+            splashDismissed = true
+            splashOverlay.visibility = View.GONE
+        } else {
+            // Safety cap so splash never lingers on flaky cellular
+            splashOverlay.postDelayed({ dismissSplash() }, 2800L)
+        }
 
         swipeRefresh.setColorSchemeColors(0xFF059669.toInt())
         swipeRefresh.setOnChildScrollUpCallback { _, _ ->
@@ -143,6 +157,7 @@ class MainActivity : AppCompatActivity() {
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
                 injectMapTouchGuard(view)
+                dismissSplash()
             }
 
             override fun onReceivedError(
@@ -155,6 +170,7 @@ class MainActivity : AppCompatActivity() {
                     swipeRefresh.isRefreshing = false
                     progressBar.visibility = View.GONE
                     offlineView.visibility = View.VISIBLE
+                    dismissSplash()
                 }
             }
         }
@@ -277,6 +293,20 @@ class MainActivity : AppCompatActivity() {
                 true
             }
         }
+    }
+
+    private fun dismissSplash() {
+        if (splashDismissed) return
+        splashDismissed = true
+        val elapsed = android.os.SystemClock.elapsedRealtime() - splashShownAtMs
+        val delayMs = (600L - elapsed).coerceAtLeast(0L)
+        splashOverlay.postDelayed({
+            splashOverlay.animate()
+                .alpha(0f)
+                .setDuration(220L)
+                .withEndAction { splashOverlay.visibility = View.GONE }
+                .start()
+        }, delayMs)
     }
 
     private fun launchIntent(intent: Intent) {

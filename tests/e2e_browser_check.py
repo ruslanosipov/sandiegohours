@@ -95,7 +95,13 @@ def main() -> int:
             if tval == "12:00":
                 failures.append(f"{route}: time-select stuck at SSR 12:00 (hydration failed)")
 
-            if route == "/happy-hours/north-park":
+            if route == "/":
+                page.screenshot(
+                    path=str(OUT / "e2e_mobile_home_375.png"),
+                    full_page=True,
+                    clip={"x": 0, "y": 0, "width": 375, "height": 950},
+                )
+            elif route == "/happy-hours/north-park":
                 np_cards = page.locator("[id^='restaurant-card-']").count()
                 if np_cards == 0:
                     failures.append("/happy-hours/north-park: 0 cards rendered in Best Value mode")
@@ -106,8 +112,8 @@ def main() -> int:
                             return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
                         }"""
                     )
-                    if np_first_card_y is None or np_first_card_y > 820:
-                        failures.append(f"/happy-hours/north-park: first card too low on mobile (y={np_first_card_y}px > 820px)")
+                    if np_first_card_y is None or np_first_card_y > 320:
+                        failures.append(f"/happy-hours/north-park: first card too low on mobile (y={np_first_card_y}px > 320px)")
 
                     # Verify All-In $ is active by default and Menu $ toggle updates badges
                     all_in_btn = page.locator("button:has-text('All-In $')")
@@ -219,7 +225,7 @@ def main() -> int:
         page.wait_for_timeout(200)
 
         # Map view -> markers -> click price pin -> popup -> View details -> List
-        page.locator("button:has-text('Map')").click()
+        page.get_by_role("button", name="Map", exact=True).click()
         page.wait_for_timeout(1200)
         price_pins = page.locator(".leaflet-marker-icon.price-marker").count()
         all_markers = page.locator(".leaflet-marker-icon").count()
@@ -235,6 +241,26 @@ def main() -> int:
                 page.wait_for_timeout(300)
                 if page.locator("[data-testid=list-view]").is_hidden():
                     failures.append("Clicking View details in popup did not switch to list view")
+
+        # Desktop 1440x900 split workspace verification (List + sticky Map both visible)
+        dpage = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+        dpage.on("pageerror", lambda e: console_errs.append(f"desktop pageerror: {e}"))
+        dpage.goto(f"{BASE}/", wait_until="networkidle")
+        dpage.wait_for_timeout(1200)
+        if dpage.locator("[data-testid=list-view]").is_hidden():
+            failures.append("Desktop 1440px: list-view hidden in split workspace")
+        if dpage.locator("[data-testid=map-view]").is_hidden():
+            failures.append("Desktop 1440px: map-view hidden in split workspace")
+        desktop_first_y = dpage.evaluate(
+            """() => {
+                const el = document.querySelector("[id^='restaurant-card-']");
+                return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
+            }"""
+        )
+        if desktop_first_y is None or desktop_first_y > 260:
+            failures.append(f"Desktop 1440px: first card too low (y={desktop_first_y}px > 260px)")
+        dpage.screenshot(path=str(OUT / "e2e_desktop_split_1440.png"))
+        dpage.close()
 
         browser.close()
 

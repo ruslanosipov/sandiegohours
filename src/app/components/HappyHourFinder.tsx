@@ -11,14 +11,16 @@ import {
   computeAllInPrice,
   evaluateMealValue,
 } from "@/lib/value-parity";
+import Link from "next/link";
 import {
   COVERAGE_THRESHOLD,
+  NEIGHBORHOODS,
   getNeighborhoodId,
+  getNeighborhoodPath,
   matchesNeighborhood,
 } from "../data/neighborhoods";
 import RestaurantList from "./RestaurantList";
 import RestaurantMap from "./RestaurantMap";
-import NeighborhoodBadgeBar from "./NeighborhoodBadgeBar";
 
 export type FinderMode = "value" | "happy_hour" | "all";
 type TierFilter = "all" | DiningTier | "upscale_steal";
@@ -38,6 +40,8 @@ interface HappyHourFinderProps {
   tierBenchmarks?: TierBenchmarks;
   /** Initial browse mode (defaults to 'happy_hour' for backwards compatibility) */
   initialMode?: FinderMode;
+  /** Optional concise stats summary shown in desktop top bar */
+  headerStats?: string;
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -56,6 +60,7 @@ export default function HappyHourFinder({
   allPlacesCsvUrl,
   tierBenchmarks = DEFAULT_TIER_BENCHMARKS,
   initialMode = "happy_hour",
+  headerStats,
 }: HappyHourFinderProps) {
   const [mode, setMode] = useState<FinderMode>(initialMode);
   const [selectedDay, setSelectedDay] = useState<string>("Monday");
@@ -75,16 +80,31 @@ export default function HappyHourFinder({
   const [selectedNeighborhood, setSelectedNeighborhood] = useState<string | undefined>(initialNeighborhood);
   const [extraPlaces, setExtraPlaces] = useState<HappyHourPlace[] | null>(null);
   const [loadingExtraPlaces, setLoadingExtraPlaces] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(initialMode === "happy_hour");
+  const [showTaxTipInfo, setShowTaxTipInfo] = useState(false);
+  const [desktopShowMap, setDesktopShowMap] = useState(true);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktopViewport(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
 
   const handleModeChange = useCallback((nextMode: FinderMode) => {
     setMode(nextMode);
     if (nextMode === "value") {
       setShowHasHappyHour(false);
+      setFiltersOpen(false);
       setSortBy((prev) => (prev === "distance" ? "distance" : "value"));
     } else if (nextMode === "happy_hour") {
       setShowHasHappyHour(true);
       setMaxMealPrice(null);
       setTierFilter("all");
+      setFiltersOpen(true);
       setSortBy((prev) => (prev === "value" ? "name" : prev));
     } else {
       setShowHasHappyHour(false);
@@ -429,130 +449,248 @@ export default function HappyHourFinder({
     }
   }, []);
 
+  const coveredList = useMemo(
+    () => NEIGHBORHOODS.filter((n) => coveredNeighborhoods.has(n.id)),
+    [coveredNeighborhoods],
+  );
+
+  const handleNeighborhoodChange = useCallback(
+    (nextVal: string) => {
+      const nextId = nextVal || undefined;
+      if (neighborhoodLinkMode && typeof window !== "undefined") {
+        window.location.href = nextId ? getNeighborhoodPath(nextId) : "/";
+        return;
+      }
+      setSelectedNeighborhood(nextId);
+    },
+    [neighborhoodLinkMode],
+  );
+
+  const activeFilterCount = (showHasHappyHour && mode !== "happy_hour" ? 1 : 0) + (showHappyHourNow ? 1 : 0);
+
+  const formattedSelectedTime = useMemo(() => {
+    const h = parseInt(selectedTime.split(":")[0] || "12", 10);
+    if (h === 0) return "12a";
+    if (h < 12) return `${h}a`;
+    if (h === 12) return "12p";
+    return `${h - 12}p`;
+  }, [selectedTime]);
+
+  const showPriceToggle = mode !== "happy_hour" && valueMealCount > 0;
+
   return (
-    <div className="space-y-3 sm:space-y-6">
-      {/* Mode Switcher + Search & Filters */}
-      <div className="bg-gray-50 border border-gray-200 rounded-xl p-2.5 sm:p-4 space-y-2.5 sm:space-y-3">
-        {/* Top Row: Segmented Mode Switcher + All-In $ / Menu $ Toggle */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div
-            role="tablist"
-            aria-label="Browse mode"
-            className="inline-grid grid-cols-3 bg-gray-200/75 p-1 rounded-lg text-xs sm:text-sm font-semibold w-full sm:w-auto"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "value"}
-              onClick={() => handleModeChange("value")}
-              className={`px-2 sm:px-3.5 py-1.5 rounded-md transition-colors text-center truncate ${
-                mode === "value"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Best Value
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "happy_hour"}
-              onClick={() => handleModeChange("happy_hour")}
-              className={`px-2 sm:px-3.5 py-1.5 rounded-md transition-colors text-center truncate ${
-                mode === "happy_hour"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Happy Hours
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "all"}
-              onClick={() => handleModeChange("all")}
-              className={`px-2 sm:px-3.5 py-1.5 rounded-md transition-colors text-center truncate ${
-                mode === "all"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              All Places
-            </button>
+    <div className="w-full">
+      {/* Slim Unified Top Header */}
+      <header className="bg-white border-b border-gray-200">
+        <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link href="/" className="flex items-center gap-2 shrink-0 group">
+              <span className="sm:hidden inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-600 text-amber-300 font-black text-[11px] tracking-tight">
+                SD
+              </span>
+              <span className="sm:hidden font-montserrat font-extrabold text-[15px] text-gray-900 tracking-tight whitespace-nowrap">
+                San Diego Hours
+              </span>
+              <img
+                src="/banner.png"
+                alt="San Diego Happy Hours"
+                className="hidden sm:block h-8 w-auto"
+              />
+            </Link>
+
+            {coveredList.length > 0 && (
+              <select
+                aria-label="Neighborhood"
+                value={selectedNeighborhood ?? ""}
+                onChange={(e) => handleNeighborhoodChange(e.target.value)}
+                className="text-xs sm:text-[13px] font-semibold bg-gray-50 border border-gray-200 rounded-lg px-2 sm:px-2.5 py-1.5 text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 max-w-[165px] sm:max-w-[220px] truncate"
+              >
+                <option value="">All San Diego</option>
+                {coveredList.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {headerStats && (
+              <span className="hidden lg:inline text-xs text-gray-500 whitespace-nowrap">
+                {headerStats}
+              </span>
+            )}
           </div>
 
-          {mode !== "happy_hour" && valueMealCount > 0 && (
-            <div className="flex items-center justify-between sm:justify-end gap-2">
-              <span className="text-[11px] text-gray-500">
-                {priceMode === "all_in"
-                  ? "Includes 7.75% tax + 18% tip (10% counter)"
-                  : "Pre-tax menu prices"}
-              </span>
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDesktopShowMap((v) => !v)}
+              className="hidden lg:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              {desktopShowMap ? "Hide Map" : "Show Map"}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Compact 2-Row Filter Toolbar */}
+      <div className="bg-white border-b border-gray-200">
+        <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-2 sm:py-2.5 space-y-2">
+          {/* Toolbar Row 1: Mode Switcher + Search + Filters + Price Toggle + Desktop Sort/Location */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 flex-1 min-w-0">
               <div
-                role="group"
-                aria-label="Price display"
-                className="inline-flex bg-gray-200/80 p-0.5 rounded-md text-[11px] font-semibold shrink-0"
+                role="tablist"
+                aria-label="Browse mode"
+                className="inline-flex bg-gray-100 p-0.5 rounded-lg text-xs font-semibold shrink-0"
               >
                 <button
                   type="button"
-                  onClick={() => setPriceMode("menu")}
-                  aria-pressed={priceMode === "menu"}
-                  className={`px-2 py-1 rounded transition-colors ${
-                    priceMode === "menu"
-                      ? "bg-gray-900 text-white shadow-xs"
+                  role="tab"
+                  aria-selected={mode === "value"}
+                  onClick={() => handleModeChange("value")}
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                    mode === "value"
+                      ? "bg-emerald-600 text-white shadow-xs"
                       : "text-gray-600 hover:text-gray-900"
                   }`}
                 >
-                  Menu $
+                  Best Value
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPriceMode("all_in")}
-                  aria-pressed={priceMode === "all_in"}
-                  className={`px-2 py-1 rounded transition-colors ${
-                    priceMode === "all_in"
-                      ? "bg-gray-900 text-white shadow-xs"
+                  role="tab"
+                  aria-selected={mode === "happy_hour"}
+                  onClick={() => handleModeChange("happy_hour")}
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                    mode === "happy_hour"
+                      ? "bg-emerald-600 text-white shadow-xs"
                       : "text-gray-600 hover:text-gray-900"
                   }`}
                 >
-                  All-In $
+                  Happy Hours
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "all"}
+                  onClick={() => handleModeChange("all")}
+                  className={`px-2 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                    mode === "all"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "text-gray-600 hover:text-gray-900"
+                  }`}
+                >
+                  All
+                </button>
+              </div>
+
+              {/* Single Responsive All-In $ / Menu $ toggle (right of tabs on mobile, inline on desktop) */}
+              {showPriceToggle && (
+                <div className="relative flex items-center gap-1.5 shrink-0 sm:order-last">
+                  <button
+                    type="button"
+                    onClick={() => setShowTaxTipInfo((v) => !v)}
+                    title="All-In $ includes 7.75% SD tax + 18% sit-down tip (10% quick/counter)"
+                    aria-label="Price estimate formula"
+                    className="hidden sm:inline-flex w-6 h-6 rounded-full border border-gray-200 text-[11px] font-bold text-gray-500 hover:text-gray-800 hover:bg-gray-50 items-center justify-center"
+                  >
+                    ?
+                  </button>
+                  {showTaxTipInfo && (
+                    <div className="absolute right-0 top-8 z-50 w-64 bg-gray-900 text-white text-[11px] rounded-lg px-3 py-2 shadow-lg">
+                      All-In $ adds 7.75% SD sales tax + 18% tip for sit-down/upscale (10% quick/counter). Exact menu prices stay on every dish.
+                    </div>
+                  )}
+                  <div
+                    role="group"
+                    aria-label="Price display"
+                    className="inline-flex bg-gray-100 p-0.5 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPriceMode("menu")}
+                      aria-pressed={priceMode === "menu"}
+                      className={`px-2 sm:px-2.5 py-1 rounded-md transition-colors ${
+                        priceMode === "menu"
+                          ? "bg-gray-900 text-white shadow-xs"
+                          : "text-gray-600 hover:text-gray-900"
+                      }`}
+                    >
+                      Menu $
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPriceMode("all_in")}
+                      aria-pressed={priceMode === "all_in"}
+                      className={`px-2 sm:px-2.5 py-1 rounded-md transition-colors ${
+                        priceMode === "all_in"
+                          ? "bg-gray-900 text-white shadow-xs"
+                          : "text-gray-600 hover:text-gray-900"
+                      }`}
+                    >
+                      All-In $
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Single Responsive Search + Filters button (full row on mobile, inline on sm+) */}
+              <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
+                <div className="relative flex-1 sm:max-w-md min-w-0">
+                  <label htmlFor="search-input" className="sr-only">
+                    Search
+                  </label>
+                  <input
+                    id="search-input"
+                    type="text"
+                    placeholder="Restaurant name or address..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-white border border-gray-200 rounded-lg px-2.5 sm:px-3 py-1.5 text-[13px] sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  aria-expanded={filtersOpen}
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    filtersOpen || activeFilterCount > 0
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                      : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
+                  }`}
+                >
+                  <span className="sm:hidden">
+                    Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""} ▾
+                  </span>
+                  <span className="hidden sm:inline">
+                    {selectedDay.slice(0, 3)} · {formattedSelectedTime}
+                    {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""} ▾
+                  </span>
                 </button>
               </div>
             </div>
-          )}
-        </div>
 
-        {/* Search, Day, Time & HH Toggles */}
-        <div className="flex flex-col md:flex-row flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-[200px] w-full">
-            <label
-              htmlFor="search-input"
-              className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
-            >
-              Search
-            </label>
-            <input
-              id="search-input"
-              type="text"
-              placeholder="Restaurant name or address..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
-            />
+            {/* Desktop Right: keep spacer clean; single Sort/Location/List-Map toolbar sits in unified sub-bar below */}
           </div>
-          <div className="grid grid-cols-2 md:flex gap-3 w-full md:w-auto">
-            <div className="w-full md:w-auto">
-              <label
-                htmlFor="day-select"
-                className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
-              >
+
+          {/* Collapsible Secondary Filters (Day, Time, HH checkboxes — always mounted for accessibility/tests) */}
+          <div
+            className={
+              filtersOpen
+                ? "flex flex-wrap items-center gap-2.5 pt-2 border-t border-gray-100"
+                : "hidden"
+            }
+          >
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="day-select" className="text-xs font-medium text-gray-500">
                 Day
               </label>
               <select
                 id="day-select"
                 value={selectedDay}
                 onChange={(e) => setSelectedDay(e.target.value)}
-                className="w-full md:w-auto bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
+                className="bg-white border border-gray-200 rounded-md px-2 py-1 text-xs text-gray-900 focus:outline-none focus:border-emerald-600"
               >
                 {DAYS.map((day) => (
                   <option key={day} value={day}>
@@ -561,18 +699,15 @@ export default function HappyHourFinder({
                 ))}
               </select>
             </div>
-            <div className="w-full md:w-auto">
-              <label
-                htmlFor="time-select"
-                className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
-              >
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="time-select" className="text-xs font-medium text-gray-500">
                 Time
               </label>
               <select
                 id="time-select"
                 value={selectedTime}
                 onChange={(e) => setSelectedTime(e.target.value)}
-                className="w-full md:w-auto bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
+                className="bg-white border border-gray-200 rounded-md px-2 py-1 text-xs text-gray-900 focus:outline-none focus:border-emerald-600"
               >
                 {Array.from({ length: 24 }, (_, i) => (
                   <option key={i} value={`${i.toString().padStart(2, "0")}:00`}>
@@ -587,232 +722,234 @@ export default function HappyHourFinder({
                 ))}
               </select>
             </div>
-          </div>
-          <div className="pb-0.5 flex items-center gap-4">
-            <label htmlFor="hh-has-toggle" className="flex items-center gap-2 cursor-pointer select-none">
+            <label htmlFor="hh-has-toggle" className="flex items-center gap-1.5 cursor-pointer select-none">
               <input
                 id="hh-has-toggle"
                 type="checkbox"
                 checked={showHasHappyHour}
                 onChange={(e) => setShowHasHappyHour(e.target.checked)}
-                className="w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600"
+                className="w-3.5 h-3.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600"
               />
-              <span className="text-sm text-gray-700">Has happy hour</span>
+              <span className="text-xs text-gray-700">Has happy hour</span>
             </label>
-            <label htmlFor="hh-now-toggle" className="flex items-center gap-2 cursor-pointer select-none">
+            <label htmlFor="hh-now-toggle" className="flex items-center gap-1.5 cursor-pointer select-none">
               <input
                 id="hh-now-toggle"
                 type="checkbox"
                 checked={showHappyHourNow}
                 onChange={(e) => setShowHappyHourNow(e.target.checked)}
-                className="w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600"
+                className="w-3.5 h-3.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600"
               />
-              <span className="text-sm text-gray-700">Happy hour now</span>
+              <span className="text-xs text-gray-700">Happy hour now</span>
             </label>
           </div>
+
+          {/* Toolbar Row 2: Unified Single-Row Quick Chips (Caps + Tiers + HH Active Now) + Desktop Stats */}
+          {mode !== "happy_hour" && valueMealCount > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible flex-nowrap sm:flex-wrap pb-0.5 sm:pb-0">
+                {BUDGET_OPTIONS.map((opt) => {
+                  const active = maxMealPrice === opt.cap;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setMaxMealPrice(opt.cap)}
+                      className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? "bg-amber-100 text-amber-900 border-amber-400 font-semibold"
+                          : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+
+                <span className="hidden sm:inline-block w-px h-4 bg-gray-200 mx-0.5 shrink-0" />
+
+                {(
+                  [
+                    { id: "all", label: "All Tiers" },
+                    { id: "quick", label: "Quick / Counter" },
+                    { id: "casual", label: "Sit-Down" },
+                    { id: "upscale_steal", label: "$$$ HH Steal" },
+                  ] as { id: TierFilter; label: string }[]
+                ).map((t) => {
+                  const active = tierFilter === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTierFilter(t.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
+                          : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+
+                <span className="hidden sm:inline-block w-px h-4 bg-gray-200 mx-0.5 shrink-0" />
+
+                <button
+                  type="button"
+                  onClick={() => setShowHappyHourNow((v) => !v)}
+                  className={`hidden sm:inline-flex px-2.5 py-1 rounded-full text-[11.5px] font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                    showHappyHourNow
+                      ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
+                      : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                  }`}
+                >
+                  HH Active Now
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-
-        {/* Budget & Dining Tier Quick Chips (shown in Best Value & All Places modes) */}
-        {mode !== "happy_hour" && valueMealCount > 0 && (
-          <div className="space-y-2 pt-2.5 border-t border-gray-200/70">
-            <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible flex-nowrap sm:flex-wrap pb-0.5 sm:pb-0">
-              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1 shrink-0">
-                {priceMode === "all_in" ? "All-In Cap" : "Meal Cap"}
-              </span>
-              {BUDGET_OPTIONS.map((opt) => {
-                const active = maxMealPrice === opt.cap;
-                return (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onClick={() => setMaxMealPrice(opt.cap)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
-                      active
-                        ? "bg-amber-100 text-amber-900 border-amber-300 font-semibold"
-                        : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible flex-nowrap sm:flex-wrap pb-0.5 sm:pb-0">
-              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1 shrink-0">
-                Tier
-              </span>
-              {(
-                [
-                  { id: "all", label: "All Tiers" },
-                  { id: "quick", label: "Quick / Counter" },
-                  { id: "casual", label: "Sit-Down" },
-                  { id: "upscale_steal", label: "$$$ HH Steal" },
-                ] as { id: TierFilter; label: string }[]
-              ).map((t) => {
-                const active = tierFilter === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTierFilter(t.id)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
-                      active
-                        ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
-                        : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Neighborhood Coverage Badges */}
-      <NeighborhoodBadgeBar
-        coveredIds={coveredNeighborhoods}
-        selectedId={selectedNeighborhood}
-        onSelect={setSelectedNeighborhood}
-        linkMode={neighborhoodLinkMode}
-      />
+      {/* Main Content Container */}
+      <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 pt-2 pb-6 space-y-2.5">
+        {/* Single Unified Compact Sub-bar: Stats + Sort + Location + Mobile List/Map */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs text-gray-500">
+            {`Showing ${sortedAndFilteredRestaurants.length} ${
+              sortedAndFilteredRestaurants.length === 1 ? "place" : "places"
+            }`}
+            {loadingExtraPlaces && " (loading...)"}
+            {sortedAndFilteredRestaurants.length > 0 && (
+              <>
+                {" "}
+                &middot; {happyHourCount} with Happy Hour &middot;{" "}
+                <span className="text-emerald-600 font-bold">{activeCount} Active Now</span>
+              </>
+            )}
+          </p>
 
-      {/* Stats, Controls & Tabs */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-3">
-        <p className="text-xs sm:text-sm text-gray-500">
-          Showing {sortedAndFilteredRestaurants.length}{" "}
-          {sortedAndFilteredRestaurants.length === 1 ? "place" : "places"}
-          {loadingExtraPlaces && " (loading all venues...)"}
-          {sortedAndFilteredRestaurants.length > 0 && (
-            <>
-              {" "}
-              &middot; {happyHourCount} with Happy Hour &middot;{" "}
-              <span className="text-emerald-600 font-bold">{activeCount} Active Now</span>
-            </>
-          )}
-        </p>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="sort-select" className="sr-only sm:not-sr-only text-xs text-gray-500 whitespace-nowrap">
+                Sort by
+              </label>
+              <select
+                id="sort-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                className="text-xs font-medium bg-white border border-gray-200 rounded-lg px-2 py-1 text-gray-900 focus:outline-none focus:border-emerald-600"
+              >
+                <option value="value">Best Value</option>
+                <option value="name">Name</option>
+                <option value="distance" disabled={!userLocation}>
+                  Distance
+                </option>
+              </select>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-2">
-            <label htmlFor="sort-select" className="text-sm text-gray-500">
-              Sort by
-            </label>
-            <select
-              id="sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="text-sm bg-white border border-gray-200 rounded-md px-2 py-1 text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
-            >
-              <option value="value">Best Value</option>
-              <option value="name">Name</option>
-              <option value="distance" disabled={!userLocation}>
-                Distance
-              </option>
-            </select>
-          </div>
-
-          {!userLocation ? (
-            <button
-              onClick={handleGetLocation}
-              disabled={locationLoading}
-              className="inline-flex items-center gap-1.5 text-sm bg-emerald-600 text-white px-3 py-1.5 rounded-md hover:bg-emerald-700 disabled:opacity-50 transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-                />
-              </svg>
-              {locationLoading ? "Getting location..." : "Use my location"}
-            </button>
-          ) : (
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-sm text-emerald-600 font-medium">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                  />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-                  />
+            {!userLocation ? (
+              <button
+                type="button"
+                onClick={handleGetLocation}
+                disabled={locationLoading}
+                className="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-600 text-white px-2 sm:px-2.5 py-1 rounded-lg hover:bg-emerald-700 disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
-                Location active
-              </span>
-              <button onClick={handleClearLocation} className="text-sm text-gray-400 hover:text-gray-600">
-                Clear
+                {locationLoading ? "Getting location..." : "Use my location"}
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-xs text-emerald-600 font-semibold whitespace-nowrap">
+                  Location active
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearLocation}
+                  className="text-xs text-gray-400 hover:text-gray-600"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            <div className="flex lg:hidden rounded-lg border border-gray-200 overflow-hidden bg-white">
+              <button
+                type="button"
+                onClick={() => switchTab("list")}
+                className={`px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  activeTab === "list"
+                    ? "bg-emerald-600 text-white"
+                    : "bg-white text-gray-600 hover:bg-gray-50"
+                }`}
+                aria-pressed={activeTab === "list"}
+              >
+                List
+              </button>
+              <button
+                type="button"
+                onClick={() => switchTab("map")}
+                className={`px-2.5 py-1 text-xs font-semibold transition-colors border-l border-gray-200 ${
+                  activeTab === "map"
+                    ? "bg-emerald-600 text-white"
+                    : "bg-white text-gray-600 hover:bg-gray-50"
+                }`}
+                aria-pressed={activeTab === "map"}
+              >
+                Map
               </button>
             </div>
-          )}
-
-          {/* View Tabs */}
-          <div className="flex rounded-md border border-gray-200 overflow-hidden">
-            <button
-              onClick={() => switchTab("list")}
-              className={`px-3 py-1.5 text-sm font-medium transition-colors ${
-                activeTab === "list"
-                  ? "bg-emerald-600 text-white"
-                  : "bg-white text-gray-600 hover:bg-gray-50"
-              }`}
-              aria-pressed={activeTab === "list"}
-            >
-              List
-            </button>
-            <button
-              onClick={() => switchTab("map")}
-              className={`px-3 py-1.5 text-sm font-medium transition-colors border-l border-gray-200 ${
-                activeTab === "map"
-                  ? "bg-emerald-600 text-white"
-                  : "bg-white text-gray-600 hover:bg-gray-50"
-              }`}
-              aria-pressed={activeTab === "map"}
-            >
-              Map
-            </button>
           </div>
         </div>
-      </div>
 
-      {locationError && (
-        <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">{locationError}</div>
-      )}
+        {locationError && (
+          <div className="text-xs sm:text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{locationError}</div>
+        )}
 
-      {/* Content */}
-      <div data-testid="list-view" className={activeTab === "list" ? "block" : "hidden"}>
-        <RestaurantList
-          restaurants={sortedAndFilteredRestaurants}
-          selectedDateTime={selectedDateTime}
-          selectedDay={selectedDay}
-          tierBenchmarks={tierBenchmarks}
-          priceMode={priceMode}
-          onPlaceClick={handlePlaceClick}
-        />
-      </div>
+        {/* Workspace: Mobile Tabbed List/Map, Desktop Split List (58%) + Sticky Map (42%) */}
+        <div className={desktopShowMap ? "lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start" : ""}>
+          <div
+            data-testid="list-view"
+            className={`${activeTab === "list" ? "block" : "hidden"} ${
+              desktopShowMap ? "lg:block lg:col-span-7" : "lg:block"
+            }`}
+          >
+            <RestaurantList
+              restaurants={sortedAndFilteredRestaurants}
+              selectedDateTime={selectedDateTime}
+              selectedDay={selectedDay}
+              tierBenchmarks={tierBenchmarks}
+              priceMode={priceMode}
+              onPlaceClick={handlePlaceClick}
+              twoColumnDesktop={desktopShowMap}
+            />
+          </div>
 
-      {(activeTab === "map" || hasMountedMap) && (
-        <div data-testid="map-view" className={activeTab === "map" ? "block" : "hidden"}>
-          <RestaurantMap
-            restaurants={sortedAndFilteredRestaurants}
-            selectedDateTime={selectedDateTime}
-            userLocation={userLocation}
-            tierBenchmarks={tierBenchmarks}
-            priceMode={priceMode}
-            onMarkerClick={handleMarkerClick}
-            isVisible={activeTab === "map"}
-          />
+          {(activeTab === "map" || hasMountedMap) && (
+            <div
+              data-testid="map-view"
+              className={`${activeTab === "map" ? "block" : "hidden"} ${
+                desktopShowMap ? "lg:block lg:col-span-5 lg:sticky lg:top-3" : "lg:hidden"
+              }`}
+            >
+              <RestaurantMap
+                restaurants={sortedAndFilteredRestaurants}
+                selectedDateTime={selectedDateTime}
+                userLocation={userLocation}
+                tierBenchmarks={tierBenchmarks}
+                priceMode={priceMode}
+                onMarkerClick={handleMarkerClick}
+                isVisible={activeTab === "map" || (isDesktopViewport && desktopShowMap)}
+                desktopSplit={desktopShowMap}
+              />
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

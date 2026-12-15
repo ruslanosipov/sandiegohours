@@ -62,4 +62,33 @@
             android:text="@string/retry"
             android:textColor="@android:color/white" />
     </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/splash_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/white"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="36dp"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxWidth="310dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/sdh_banner" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Best Value Meals &amp; Happy Hours"
+            android:textColor="#4B5563"
+            android:textSize="13sp"
+            android:letterSpacing="0.02" />
+    </LinearLayout>
 </FrameLayout>

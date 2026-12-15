@@ -20,6 +20,7 @@ interface RestaurantMapProps {
   priceMode?: PriceDisplayMode;
   onMarkerClick: (index: number) => void;
   isVisible: boolean;
+  desktopSplit?: boolean;
 }
 
 function escapeHtml(str: string): string {
@@ -269,6 +270,7 @@ export default function RestaurantMap({
   priceMode = "all_in",
   onMarkerClick,
   isVisible,
+  desktopSplit = false,
 }: RestaurantMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -468,7 +470,11 @@ export default function RestaurantMap({
       <div
         ref={mapContainerRef}
         data-testid="restaurant-map"
-        className="w-full h-[70vh] min-h-[460px] max-h-[640px] sm:h-[600px] rounded-lg border border-gray-200"
+        className={`w-full rounded-xl border border-gray-200 ${
+          desktopSplit
+            ? "h-[70vh] min-h-[460px] max-h-[640px] lg:h-[calc(100vh-176px)] lg:max-h-none"
+            : "h-[70vh] min-h-[460px] max-h-[640px] sm:h-[600px]"
+        }`}
       />
       {hasAnyPricePins && (
         <div className="absolute top-3 right-3 z-[400] bg-white/95 border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-1 pointer-events-none">
