@@ -73,6 +73,9 @@ export default async function NeighborhoodPage({ params }: PageProps) {
   const localRestaurants = initialRestaurants.filter((r) =>
     matchesNeighborhood(r.neighborhood, r.address, neighborhood.id),
   );
+  const localValueCount = localRestaurants.filter(
+    (r) => Boolean(r.value_menu && r.value_menu.key_dishes.length > 0),
+  ).length;
   const pageUrl = `${SITE_URL}${getNeighborhoodPath(neighborhood.slug)}`;
 
   const itemListJsonLd = buildItemListJsonLd(
@@ -148,6 +151,7 @@ export default async function NeighborhoodPage({ params }: PageProps) {
           neighborhoodLinkMode={true}
           allPlacesCsvUrl="/happy_hours.csv"
           tierBenchmarks={tierBenchmarks}
+          initialMode={localValueCount > 0 ? 'value' : 'happy_hour'}
         />
 
         {/* Sibling Neighborhood Links */}

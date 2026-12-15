@@ -436,20 +436,20 @@ export default function HappyHourFinder({
               role="tab"
               aria-selected={mode === "value"}
               onClick={() => handleModeChange("value")}
-              className={`px-3.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+              className={`px-2 sm:px-3.5 py-1.5 rounded-md transition-colors text-center truncate ${
                 mode === "value"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              Best Value{valueMealCount > 0 ? ` (${valueMealCount})` : ""}
+              Best Value
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={mode === "happy_hour"}
               onClick={() => handleModeChange("happy_hour")}
-              className={`px-3.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+              className={`px-2 sm:px-3.5 py-1.5 rounded-md transition-colors text-center truncate ${
                 mode === "happy_hour"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-gray-600 hover:text-gray-900"
@@ -462,7 +462,7 @@ export default function HappyHourFinder({
               role="tab"
               aria-selected={mode === "all"}
               onClick={() => handleModeChange("all")}
-              className={`px-3.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+              className={`px-2 sm:px-3.5 py-1.5 rounded-md transition-colors text-center truncate ${
                 mode === "all"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-gray-600 hover:text-gray-900"
@@ -498,51 +498,53 @@ export default function HappyHourFinder({
               className="w-full bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
             />
           </div>
-          <div className="w-full md:w-auto">
-            <label
-              htmlFor="day-select"
-              className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
-            >
-              Day
-            </label>
-            <select
-              id="day-select"
-              value={selectedDay}
-              onChange={(e) => setSelectedDay(e.target.value)}
-              className="w-full md:w-auto bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
-            >
-              {DAYS.map((day) => (
-                <option key={day} value={day}>
-                  {day}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="w-full md:w-auto">
-            <label
-              htmlFor="time-select"
-              className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
-            >
-              Time
-            </label>
-            <select
-              id="time-select"
-              value={selectedTime}
-              onChange={(e) => setSelectedTime(e.target.value)}
-              className="w-full md:w-auto bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
-            >
-              {Array.from({ length: 24 }, (_, i) => (
-                <option key={i} value={`${i.toString().padStart(2, "0")}:00`}>
-                  {i === 0
-                    ? "12:00 AM"
-                    : i < 12
-                      ? `${i}:00 AM`
-                      : i === 12
-                        ? "12:00 PM"
-                        : `${i - 12}:00 PM`}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 md:flex gap-3 w-full md:w-auto">
+            <div className="w-full md:w-auto">
+              <label
+                htmlFor="day-select"
+                className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
+              >
+                Day
+              </label>
+              <select
+                id="day-select"
+                value={selectedDay}
+                onChange={(e) => setSelectedDay(e.target.value)}
+                className="w-full md:w-auto bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
+              >
+                {DAYS.map((day) => (
+                  <option key={day} value={day}>
+                    {day}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="w-full md:w-auto">
+              <label
+                htmlFor="time-select"
+                className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5"
+              >
+                Time
+              </label>
+              <select
+                id="time-select"
+                value={selectedTime}
+                onChange={(e) => setSelectedTime(e.target.value)}
+                className="w-full md:w-auto bg-white border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
+              >
+                {Array.from({ length: 24 }, (_, i) => (
+                  <option key={i} value={`${i.toString().padStart(2, "0")}:00`}>
+                    {i === 0
+                      ? "12:00 AM"
+                      : i < 12
+                        ? `${i}:00 AM`
+                        : i === 12
+                          ? "12:00 PM"
+                          : `${i - 12}:00 PM`}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="pb-0.5 flex items-center gap-4">
             <label htmlFor="hh-has-toggle" className="flex items-center gap-2 cursor-pointer select-none">
@@ -568,56 +570,61 @@ export default function HappyHourFinder({
           </div>
         </div>
 
-        {/* Budget & Dining Tier Quick Chips (shown when Value Meals exist) */}
-        {(mode === "value" || valueMealCount > 0) && (
-          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-200/70">
-            <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">
-              Meal Cap
-            </span>
-            {BUDGET_OPTIONS.map((opt) => {
-              const active = maxMealPrice === opt.cap;
-              return (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() => setMaxMealPrice(opt.cap)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                    active
-                      ? "bg-amber-100 text-amber-900 border-amber-300 font-semibold"
-                      : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+        {/* Budget & Dining Tier Quick Chips (shown in Best Value & All Places modes) */}
+        {mode !== "happy_hour" && valueMealCount > 0 && (
+          <div className="space-y-2 pt-3 border-t border-gray-200/70">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">
+                Meal Cap
+              </span>
+              {BUDGET_OPTIONS.map((opt) => {
+                const active = maxMealPrice === opt.cap;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setMaxMealPrice(opt.cap)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      active
+                        ? "bg-amber-100 text-amber-900 border-amber-300 font-semibold"
+                        : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
 
-            <span className="text-gray-300 mx-1 hidden sm:inline">|</span>
-
-            {(
-              [
-                { id: "all", label: "All Tiers" },
-                { id: "quick", label: "Quick / Counter" },
-                { id: "casual", label: "Sit-Down" },
-                { id: "upscale_steal", label: "$$$ HH Steal" },
-              ] as { id: TierFilter; label: string }[]
-            ).map((t) => {
-              const active = tierFilter === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTierFilter(t.id)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                    active
-                      ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
-                      : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">
+                Tier
+              </span>
+              {(
+                [
+                  { id: "all", label: "All Tiers" },
+                  { id: "quick", label: "Quick / Counter" },
+                  { id: "casual", label: "Sit-Down" },
+                  { id: "upscale_steal", label: "$$$ HH Steal" },
+                ] as { id: TierFilter; label: string }[]
+              ).map((t) => {
+                const active = tierFilter === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTierFilter(t.id)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      active
+                        ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
+                        : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
