@@ -22,9 +22,10 @@ from fetchers.grid import generate_grid, GridCell, get_all_preset_names, NEIGHBO
 from fetchers.google_cache import GoogleAPICache
 
 try:
-    from ai.openrouter import AsyncOpenRouterClient
+    from ai.openrouter import AsyncOpenRouterClient, load_local_dotenv
 except ImportError:
     AsyncOpenRouterClient = None  # httpx not available
+    load_local_dotenv = lambda *a, **k: None  # type: ignore
 
 try:
     from fetchers.website import AsyncWebsiteFetcher
@@ -48,7 +49,9 @@ except ImportError:
 
 
 # Configuration
+load_local_dotenv()
 API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 DATA_DIR = Path(__file__).parent.parent / 'public'
 CACHE_DIR = Path(__file__).parent.parent / '.cache'
 PROGRESS_FILE = CACHE_DIR / 'progress.json'
@@ -283,7 +286,7 @@ async def async_step_parse_happy_hours(restaurants: list, storage: CSVManager) -
     print(f"Processing {len(to_process)} restaurants without happy hour data\n")
 
     async with AsyncOpenRouterClient(
-        API_KEY, max_concurrent=OPENROUTER_CONCURRENCY
+        API_KEY, gemini_api_key=GEMINI_API_KEY, max_concurrent=OPENROUTER_CONCURRENCY
     ) as ai, AsyncWebsiteFetcher(
         delay=WEBSITE_FETCH_DELAY,
         cache_dir=CACHE_DIR / 'websites',
@@ -321,7 +324,7 @@ async def async_step_parse_menus(restaurants: list, storage: CSVManager) -> list
     print(f"Processing {len(to_process)} restaurants without menu data\n")
 
     async with AsyncOpenRouterClient(
-        API_KEY, max_concurrent=OPENROUTER_CONCURRENCY
+        API_KEY, gemini_api_key=GEMINI_API_KEY, max_concurrent=OPENROUTER_CONCURRENCY
     ) as ai, AsyncWebsiteFetcher(
         delay=WEBSITE_FETCH_DELAY,
         cache_dir=CACHE_DIR / 'websites',
@@ -365,8 +368,8 @@ async def async_step_parse_value_menus(restaurants: list, storage: CSVManager) -
     """Step 3b (async): Parse full dining menus & value dishes into public/value_menus.json."""
     print_step("Parse Value Dining Menus (Async)")
 
-    if not API_KEY:
-        print(f"{RED}Error: OPENROUTER_API_KEY not set{RESET}")
+    if not API_KEY and not GEMINI_API_KEY:
+        print(f"{RED}Error: Neither OPENROUTER_API_KEY nor GEMINI_API_KEY is set{RESET}")
         return restaurants
     if AsyncValueMenuProcessor is None:
         print(f"{YELLOW}Warning: AsyncValueMenuProcessor unavailable, skipping{RESET}")
@@ -406,7 +409,9 @@ async def async_step_parse_value_menus(restaurants: list, storage: CSVManager) -
         _flush()
         print(f"  [Checkpoint] Saved {len(merged)} value menus ({done}/{total})")
 
-    async with AsyncOpenRouterClient(API_KEY, max_concurrent=OPENROUTER_CONCURRENCY) as ai:
+    async with AsyncOpenRouterClient(
+        API_KEY, gemini_api_key=GEMINI_API_KEY, max_concurrent=OPENROUTER_CONCURRENCY
+    ) as ai:
         async with AsyncWebsiteFetcher(cache_dir=CACHE_DIR / 'websites') as fetcher:
             processor = AsyncValueMenuProcessor(ai_client=ai, fetcher=fetcher)
             new_results = await processor.process_batch(

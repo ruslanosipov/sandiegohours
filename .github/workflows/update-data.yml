@@ -91,6 +91,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/scripts
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           cd scripts
           python orchestrator.py --step=parse_happy_hours
@@ -99,6 +100,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/scripts
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           cd scripts
           python orchestrator.py --step=parse_menus
@@ -107,6 +109,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/scripts
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           cd scripts
           python orchestrator.py --step=parse_value_menus
