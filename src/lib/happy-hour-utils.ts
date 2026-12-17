@@ -591,3 +591,25 @@ export function normalizeHappyHourTimes(happyHourString: string): string {
 
   return normalizedEntries.join(" | ");
 }
+
+/**
+ * Return concise normalized Happy Hour window for `now`'s day of week, e.g. "4:00 PM - 7:00 PM".
+ * Returns empty string if closed or no happy hour on that day.
+ */
+export function getTodayHappyHourWindow(happyHourTimes: string, now: Date = new Date()): string {
+  if (!happyHourTimes || happyHourTimes.trim() === "") return "";
+  const normalized = normalizeHappyHourTimes(happyHourTimes);
+  if (!normalized) return "";
+  const dayName = DAYS[now.getDay()];
+  const entries = normalized.split(" | ");
+  for (const entry of entries) {
+    const match = entry.match(/^([^:]+):\s*(.+)$/i);
+    if (!match) continue;
+    if (match[1].trim().toLowerCase() !== dayName.toLowerCase()) continue;
+    const range = match[2].trim();
+    if (!range || range.toLowerCase() === "closed") return "";
+    return range;
+  }
+  return "";
+}
+

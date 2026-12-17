@@ -1,299 +1,448 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { HappyHourPlace, TierBenchmarks } from "@/types/happy-hour";
 import { hasHappyHour, isHappyHourActive } from "@/lib/happy-hour-utils";
 import {
+  DEAL_VERDICT_PRIORITY,
   DEFAULT_TIER_BENCHMARKS,
+  DealVerdict,
   PriceDisplayMode,
+  classifyDealVerdict,
   computeAllInPrice,
   evaluateMealValue,
-  formatDishPrice,
-  formatMealBadgePrice,
 } from "@/lib/value-parity";
 
+export interface MapBoundsBox {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+}
+
+export type MapFocusTarget =
+  | { type: "bounds"; bounds: [[number, number], [number, number]]; seq: number }
+  | { type: "point"; lat: number; lng: number; zoom?: number; seq: number }
+  | { type: "fit_all"; seq: number }
+  | null;
+
+export interface MapVenueItem {
+  key: string;
+  restaurant: HappyHourPlace;
+  hasHH?: boolean;
+  isActive: boolean;
+  verdict: DealVerdict;
+  displayMealPrice: number | null;
+  pinLabel?: string | null;
+}
+
 interface RestaurantMapProps {
-  restaurants: HappyHourPlace[];
+  venues?: MapVenueItem[];
+  /** Legacy prop fallback if RestaurantMap is rendered directly in unit tests */
+  restaurants?: HappyHourPlace[];
   selectedDateTime: Date;
   userLocation: { lat: number; lng: number } | null;
   tierBenchmarks?: TierBenchmarks;
   priceMode?: PriceDisplayMode;
-  onMarkerClick: (index: number) => void;
-  isVisible: boolean;
-  desktopSplit?: boolean;
+  selectedPlaceKey?: string | null;
+  focusTarget?: MapFocusTarget;
+  onSelectPlace?: (key: string | null) => void;
+  onBoundsChange?: (bounds: MapBoundsBox) => void;
+  /** Legacy callback support */
+  onMarkerClick?: (index: number) => void;
+  isVisible?: boolean;
 }
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
-interface MapPoint {
+interface ProjectedPoint {
+  key: string;
+  index: number;
   lat: number;
   lng: number;
-  index: number;
   restaurant: HappyHourPlace;
+  hasHH: boolean;
   isActive: boolean;
-  displayMealPrice: number | null;
-  isUsingHhPrice: boolean;
-  isHhPriceInactive: boolean;
+  verdict: DealVerdict;
+  pinLabel: string | null;
+  px: { x: number; y: number };
 }
 
-const MIN_CLUSTER_ZOOM = 15; // disable clustering above this zoom
+type ClusterRenderItem =
+  | {
+      type: "cluster";
+      lat: number;
+      lng: number;
+      count: number;
+      bestVerdict: DealVerdict;
+      hasSteal: boolean;
+      points: ProjectedPoint[];
+    }
+  | {
+      type: "single";
+      point: ProjectedPoint;
+    };
 
-function clusterPoints(
-  L: any,
+const UNCLUSTERED_ZOOM = 17;
+
+const BOLT_SVG =
+  '<svg class="deal-bolt" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><path d="M7.2 0L1 7.8h4.2L4.4 14 11 6.2H6.8L7.2 0z"/></svg>';
+
+function verdictCssSuffix(verdict: DealVerdict): string {
+  switch (verdict) {
+    case "steal":
+      return "steal";
+    case "good_deal":
+      return "good";
+    case "inactive_hh":
+      return "inactive";
+    default:
+      return "fair";
+  }
+}
+
+function greedyCluster(
   map: any,
-  points: MapPoint[],
-  cellSize: number = 48
-): (
-  | { type: "cluster"; lat: number; lng: number; count: number; hasActive: boolean; points: MapPoint[] }
-  | { type: "single"; point: MapPoint }
-)[] {
-  if (points.length === 0) return [];
+  rawPoints: Omit<ProjectedPoint, "px">[],
+  selectedKey: string | null | undefined,
+): ClusterRenderItem[] {
+  if (rawPoints.length === 0) return [];
+  const zoom = typeof map.getZoom === "function" ? map.getZoom() : 13;
 
-  const zoom = map.getZoom();
-
-  const projected = points.map((p) => ({
-    point: p,
+  const projected: ProjectedPoint[] = rawPoints.map((p) => ({
+    ...p,
     px: map.project([p.lat, p.lng], zoom),
   }));
 
-  const grid = new Map<string, typeof projected>();
-
-  for (const item of projected) {
-    const cellX = Math.floor(item.px.x / cellSize);
-    const cellY = Math.floor(item.px.y / cellSize);
-    const key = `${cellX},${cellY}`;
-    if (!grid.has(key)) grid.set(key, []);
-    grid.get(key)!.push(item);
+  if (zoom >= UNCLUSTERED_ZOOM) {
+    return projected.map((point) => ({ type: "single", point }));
   }
 
-  const results: ReturnType<typeof clusterPoints> = [];
+  // Sort by deal tier descending so steals anchor clusters cleanly
+  projected.sort((a, b) => DEAL_VERDICT_PRIORITY[b.verdict] - DEAL_VERDICT_PRIORITY[a.verdict]);
 
-  for (const cell of grid.values()) {
-    if (zoom >= MIN_CLUSTER_ZOOM || cell.length === 1) {
-      for (const c of cell) {
-        results.push({ type: "single", point: c.point });
+  const radius = zoom < 14 ? 48 : zoom < 15 ? 42 : zoom < 16 ? 34 : 28;
+  const radiusSq = radius * radius;
+  const visited = new Uint8Array(projected.length);
+  const items: ClusterRenderItem[] = [];
+
+  for (let i = 0; i < projected.length; i++) {
+    if (visited[i]) continue;
+    const seed = projected[i];
+    visited[i] = 1;
+
+    // Never bury the currently selected pin inside a cluster
+    if (selectedKey && seed.key === selectedKey) {
+      items.push({ type: "single", point: seed });
+      continue;
+    }
+
+    const group: ProjectedPoint[] = [seed];
+    for (let j = i + 1; j < projected.length; j++) {
+      if (visited[j]) continue;
+      const cand = projected[j];
+      if (selectedKey && cand.key === selectedKey) continue;
+      const dx = seed.px.x - cand.px.x;
+      const dy = seed.px.y - cand.px.y;
+      if (dx * dx + dy * dy <= radiusSq) {
+        visited[j] = 1;
+        group.push(cand);
       }
+    }
+
+    if (group.length === 1) {
+      items.push({ type: "single", point: seed });
     } else {
-      const avgLat = cell.reduce((s, c) => s + c.point.lat, 0) / cell.length;
-      const avgLng = cell.reduce((s, c) => s + c.point.lng, 0) / cell.length;
-      const hasActive = cell.some((c) => c.point.isActive);
-      results.push({
+      let sumLat = 0;
+      let sumLng = 0;
+      let bestVerdict: DealVerdict = "info_only";
+      let bestPriority = -1;
+
+      for (const g of group) {
+        sumLat += g.lat;
+        sumLng += g.lng;
+        const prio = DEAL_VERDICT_PRIORITY[g.verdict];
+        if (prio > bestPriority) {
+          bestPriority = prio;
+          bestVerdict = g.verdict;
+        }
+      }
+
+      items.push({
         type: "cluster",
-        lat: avgLat,
-        lng: avgLng,
-        count: cell.length,
-        hasActive,
-        points: cell.map((c) => c.point),
+        lat: sumLat / group.length,
+        lng: sumLng / group.length,
+        count: group.length,
+        bestVerdict,
+        hasSteal: bestVerdict === "steal",
+        points: group,
       });
     }
   }
 
-  return results;
+  return items;
+}
+
+function buildVenuesFromLegacyRestaurants(
+  restaurants: HappyHourPlace[],
+  selectedDateTime: Date,
+  tierBenchmarks: TierBenchmarks,
+  priceMode: PriceDisplayMode,
+): MapVenueItem[] {
+  const isAllIn = priceMode === "all_in";
+  return restaurants.map((restaurant, idx) => {
+    const hasHH = hasHappyHour(restaurant);
+    const isActive = hasHH && isHappyHourActive(restaurant.happy_hour_times, selectedDateTime);
+    const evaluation = evaluateMealValue(restaurant, isActive, tierBenchmarks);
+    const verdict = classifyDealVerdict(evaluation);
+    const displayMealPrice =
+      evaluation.hasValueData && evaluation.effectiveMealPrice !== null
+        ? isAllIn
+          ? computeAllInPrice(evaluation.effectiveMealPrice, evaluation.tier)
+          : evaluation.effectiveMealPrice
+        : null;
+    const pinLabel =
+      displayMealPrice !== null
+        ? `$${Math.round(displayMealPrice)}`
+        : evaluation.hasHhItemPrices && evaluation.hhMenuMinPrice !== null
+          ? `$${Math.round(evaluation.hhMenuMinPrice)}+`
+          : null;
+    const key =
+      restaurant.place_id?.trim() || `${restaurant.restaurant_name}__${restaurant.address || idx}`;
+    return { key, restaurant, hasHH, isActive, verdict, displayMealPrice, pinLabel };
+  });
 }
 
 function renderMarkers(
   L: any,
   map: any,
   layerGroup: any,
-  restaurants: HappyHourPlace[],
-  selectedDateTime: Date,
-  tierBenchmarks: TierBenchmarks,
-  priceMode: PriceDisplayMode
+  venues: MapVenueItem[],
+  selectedPlaceKey: string | null | undefined,
+  onSelectPlace: (key: string | null, index: number) => void,
 ) {
   layerGroup.clearLayers();
-  const isAllIn = priceMode === "all_in";
 
-  const points: MapPoint[] = [];
   const paddedBounds =
     typeof map.getBounds === "function"
       ? (() => {
           try {
             const b = map.getBounds();
-            return b && typeof b.pad === "function" ? b.pad(0.45) : null;
+            return b && typeof b.pad === "function" ? b.pad(0.35) : null;
           } catch {
             return null;
           }
         })()
       : null;
 
-  restaurants.forEach((restaurant, index) => {
-    const lat = parseFloat(restaurant.latitude || "");
-    const lng = parseFloat(restaurant.longitude || "");
-    if (!isNaN(lat) && !isNaN(lng)) {
-      if (paddedBounds && typeof paddedBounds.contains === "function" && !paddedBounds.contains([lat, lng])) {
-        return;
-      }
-      const hasHH = hasHappyHour(restaurant);
-      const isActive = hasHH && isHappyHourActive(restaurant.happy_hour_times, selectedDateTime);
-      const valueEval = evaluateMealValue(restaurant, isActive, tierBenchmarks);
-      const displayMealPrice =
-        valueEval.hasValueData && valueEval.effectiveMealPrice !== null
-          ? isAllIn
-            ? computeAllInPrice(valueEval.effectiveMealPrice, valueEval.tier)
-            : valueEval.effectiveMealPrice
-          : null;
-      points.push({
-        lat,
-        lng,
-        index,
-        restaurant,
-        isActive,
-        displayMealPrice,
-        isUsingHhPrice: valueEval.isUsingHhPrice,
-        isHhPriceInactive: valueEval.isHhPriceInactive,
-      });
+  const rawPoints: Omit<ProjectedPoint, "px">[] = [];
+  venues.forEach((v, index) => {
+    const lat = parseFloat(v.restaurant.latitude || "");
+    const lng = parseFloat(v.restaurant.longitude || "");
+    if (isNaN(lat) || isNaN(lng)) return;
+    if (
+      paddedBounds &&
+      typeof paddedBounds.contains === "function" &&
+      v.key !== selectedPlaceKey &&
+      !paddedBounds.contains([lat, lng])
+    ) {
+      return;
     }
+    const resolvedPinLabel =
+      v.pinLabel !== undefined
+        ? v.pinLabel
+        : v.displayMealPrice !== null
+          ? `$${Math.round(v.displayMealPrice)}`
+          : null;
+    rawPoints.push({
+      key: v.key,
+      index,
+      lat,
+      lng,
+      restaurant: v.restaurant,
+      hasHH: v.hasHH ?? hasHappyHour(v.restaurant),
+      isActive: v.isActive,
+      verdict: v.verdict,
+      pinLabel: resolvedPinLabel,
+    });
   });
 
-  const clustered = clusterPoints(L, map, points);
+  const items = greedyCluster(map, rawPoints, selectedPlaceKey);
 
-  clustered.forEach((item) => {
+  items.forEach((item) => {
     if (item.type === "single") {
       const { point } = item;
-      const hasHH = hasHappyHour(point.restaurant);
+      const isSelected = Boolean(selectedPlaceKey && point.key === selectedPlaceKey);
+      const safeName = point.restaurant.restaurant_name.replace(/"/g, "&quot;");
 
       let icon;
-      if (point.displayMealPrice !== null) {
-        const rounded = Math.round(point.displayMealPrice);
-        const pinVariant = point.isHhPriceInactive
-          ? "hh-inactive"
+      let zIndexOffset =
+        point.pinLabel !== null
+          ? DEAL_VERDICT_PRIORITY[point.verdict] * 50 + (point.isActive ? 25 : 0)
           : point.isActive
-            ? "hh-active"
-            : "value-meal";
+            ? 20
+            : point.hasHH
+              ? 0
+              : -50;
+      if (isSelected) zIndexOffset = 1200;
+
+      if (point.pinLabel !== null) {
+        const tierCls = verdictCssSuffix(point.verdict);
+        const liveCls = point.isActive ? "deal-pin--live" : "";
+        const selCls = isSelected ? "deal-pin--selected" : "";
+        const boltHtml = point.isActive ? BOLT_SVG : "";
+        const label = point.pinLabel;
+
         icon = L.divIcon({
-          className: `price-marker ${pinVariant}`,
-          html: `<div class="price-pin">$${rounded}</div>`,
-          iconSize: [44, 24],
-          iconAnchor: [22, 12],
+          className: `deal-marker deal-marker--${tierCls}`,
+          html: `<div class="deal-pin deal-pin--${tierCls} ${liveCls} ${selCls}" role="button" aria-label="${safeName} ${label}">${boltHtml}<span>${label}</span></div>`,
+          iconSize: [point.isActive ? 56 : 46, 26],
+          iconAnchor: [point.isActive ? 28 : 23, 13],
         });
       } else {
-        const statusClass = point.isActive ? "active" : "inactive";
+        const dotCls = point.isActive
+          ? "deal-dot--live"
+          : point.hasHH
+            ? "deal-dot--idle"
+            : "deal-dot--other";
+        const selCls = isSelected ? "deal-dot--selected" : "";
         icon = L.divIcon({
-          className: `custom-marker ${statusClass}`,
-          html: `<div class="marker-pin"></div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
+          className: `deal-dot-marker ${point.isActive ? "active" : "inactive"}`,
+          html: `<div class="deal-dot ${dotCls} ${selCls}" role="button" aria-label="${safeName}"></div>`,
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
         });
       }
 
-      const marker = L.marker([point.lat, point.lng], { icon });
-
-      const dishes = point.restaurant.value_menu?.key_dishes?.slice(0, 2) ?? [];
-      const dishesHtml =
-        dishes.length > 0
-          ? `<div class="popup-dishes">${dishes
-              .map(
-                (d) =>
-                  `<div class="popup-dish-line"><span>${escapeHtml(d.name)}</span><span class="popup-dish-price">${escapeHtml(
-                    formatDishPrice(d.price)
-                  )}</span></div>`
-              )
-              .join("")}</div>`
-          : "";
-
-      const mealLabel = isAllIn
-        ? point.isUsingHhPrice
-          ? "HH all-in"
-          : "all-in"
-        : point.isUsingHhPrice
-          ? "HH"
-          : "meal";
-      const mealBadgeHtml =
-        point.displayMealPrice !== null
-          ? `<span class="popup-meal-badge ${point.isUsingHhPrice && !point.isHhPriceInactive ? "hh" : ""}">${escapeHtml(
-              formatMealBadgePrice(point.displayMealPrice)
-            )} ${mealLabel}</span>`
-          : "";
-
-      const popupHtml = `
-        <div class="marker-popup">
-          <div class="popup-meal-row">
-            <h4>${escapeHtml(point.restaurant.restaurant_name)}</h4>
-            ${mealBadgeHtml}
-          </div>
-          <span class="popup-status ${point.isActive ? "active" : "inactive"}">
-            ${point.isActive ? "Active now" : hasHH ? "Not active now" : "All-Day Value"}
-          </span>
-          ${dishesHtml}
-          ${point.restaurant.menu_summary ? `<div class="popup-deals">${escapeHtml(point.restaurant.menu_summary)}</div>` : ""}
-          <div class="popup-link" data-index="${point.index}">View details</div>
-        </div>
-      `;
-
-      marker.bindPopup(popupHtml);
+      const marker = L.marker([point.lat, point.lng], { icon, zIndexOffset });
+      marker.on("click", (e: any) => {
+        e?.originalEvent?.stopPropagation?.();
+        onSelectPlace(point.key, point.index);
+      });
       layerGroup.addLayer(marker);
     } else {
-      const clusterClass = item.hasActive ? "custom-cluster active" : "custom-cluster inactive";
+      const tierCls =
+        item.bestVerdict === "steal"
+          ? "steal"
+          : item.bestVerdict === "good_deal"
+            ? "good"
+            : "fair";
+      const sizeCls = item.count >= 25 ? "deal-cluster--lg" : "";
+      const sizePx = item.count >= 25 ? 40 : 34;
+      const starHtml = item.hasSteal ? '<span class="deal-cluster-star" aria-hidden="true">★</span>' : "";
+
       const icon = L.divIcon({
-        className: clusterClass,
-        html: `<div class="cluster-pin">${item.count}</div>`,
-        iconSize: [36, 36],
-        iconAnchor: [18, 18],
+        className: `deal-cluster-marker deal-cluster-marker--${tierCls}`,
+        html: `<div class="deal-cluster deal-cluster--${tierCls} ${sizeCls}" role="button" aria-label="${item.count} spots in cluster"><span class="cluster-count">${item.count}</span>${starHtml}</div>`,
+        iconSize: [sizePx, sizePx],
+        iconAnchor: [sizePx / 2, sizePx / 2],
       });
 
-      const marker = L.marker([item.lat, item.lng], { icon });
-      marker.on("click", () => {
-        map.setZoom(map.getZoom() + 1);
+      const marker = L.marker([item.lat, item.lng], {
+        icon,
+        zIndexOffset: DEAL_VERDICT_PRIORITY[item.bestVerdict] * 60 + 100,
       });
+
+      marker.on("click", (e: any) => {
+        e?.originalEvent?.stopPropagation?.();
+        const coords: [number, number][] = item.points.map((p) => [p.lat, p.lng]);
+        const currentZoom = typeof map.getZoom === "function" ? map.getZoom() : 13;
+        if (coords.length > 1 && typeof map.fitBounds === "function" && currentZoom < 15.5) {
+          map.fitBounds(coords, { padding: [64, 64], maxZoom: UNCLUSTERED_ZOOM });
+        } else if (typeof map.setView === "function") {
+          map.setView([item.lat, item.lng], Math.min(UNCLUSTERED_ZOOM, currentZoom + 1.5), {
+            animate: true,
+          });
+        } else if (typeof map.setZoom === "function") {
+          map.setZoom(currentZoom + 1);
+        }
+      });
+
       layerGroup.addLayer(marker);
     }
   });
 }
 
-function fitToBounds(map: any, restaurants: HappyHourPlace[]) {
-  const bounds: [number, number][] = [];
-  restaurants.forEach((restaurant) => {
-    const lat = parseFloat(restaurant.latitude || "");
-    const lng = parseFloat(restaurant.longitude || "");
+function fitToVenues(map: any, venues: MapVenueItem[]) {
+  const coords: [number, number][] = [];
+  for (const v of venues) {
+    const lat = parseFloat(v.restaurant.latitude || "");
+    const lng = parseFloat(v.restaurant.longitude || "");
     if (!isNaN(lat) && !isNaN(lng)) {
-      bounds.push([lat, lng]);
+      coords.push([lat, lng]);
     }
-  });
+  }
+  if (coords.length > 0 && typeof map.fitBounds === "function") {
+    map.fitBounds(coords, { padding: [56, 56], maxZoom: 15 });
+  }
+}
 
-  if (bounds.length > 0) {
-    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+function readBoundsBox(map: any): MapBoundsBox | null {
+  if (typeof map.getBounds !== "function") return null;
+  try {
+    const b = map.getBounds();
+    if (!b || typeof b.getNorth !== "function") return null;
+    return {
+      north: b.getNorth(),
+      south: b.getSouth(),
+      east: b.getEast(),
+      west: b.getWest(),
+    };
+  } catch {
+    return null;
   }
 }
 
 export default function RestaurantMap({
+  venues,
   restaurants,
   selectedDateTime,
   userLocation,
   tierBenchmarks = DEFAULT_TIER_BENCHMARKS,
   priceMode = "all_in",
+  selectedPlaceKey = null,
+  focusTarget = null,
+  onSelectPlace,
+  onBoundsChange,
   onMarkerClick,
-  isVisible,
-  desktopSplit = false,
+  isVisible = true,
 }: RestaurantMapProps) {
+  const resolvedVenues: MapVenueItem[] =
+    venues ??
+    buildVenuesFromLegacyRestaurants(
+      restaurants ?? [],
+      selectedDateTime,
+      tierBenchmarks,
+      priceMode,
+    );
+
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const layerGroupRef = useRef<any>(null);
   const userMarkerRef = useRef<any>(null);
   const LRef = useRef<any>(null);
+
+  const venuesRef = useRef(resolvedVenues);
+  const selectedKeyRef = useRef(selectedPlaceKey);
+  const userLocationRef = useRef(userLocation);
+  const onSelectPlaceRef = useRef(onSelectPlace);
   const onMarkerClickRef = useRef(onMarkerClick);
-  const restaurantsRef = useRef(restaurants);
-  const selectedDateTimeRef = useRef(selectedDateTime);
-  const tierBenchmarksRef = useRef(tierBenchmarks);
-  const priceModeRef = useRef(priceMode);
+  const onBoundsChangeRef = useRef(onBoundsChange);
+  const initialFocusRef = useRef(focusTarget);
+
+  venuesRef.current = resolvedVenues;
+  selectedKeyRef.current = selectedPlaceKey;
+  userLocationRef.current = userLocation;
+  onSelectPlaceRef.current = onSelectPlace;
   onMarkerClickRef.current = onMarkerClick;
-  restaurantsRef.current = restaurants;
-  selectedDateTimeRef.current = selectedDateTime;
-  tierBenchmarksRef.current = tierBenchmarks;
-  priceModeRef.current = priceMode;
+  onBoundsChangeRef.current = onBoundsChange;
 
-  const hasAnyPricePins = useMemo(
-    () => restaurants.some((r) => Boolean(r.value_menu && r.value_menu.key_dishes.length > 0)),
-    [restaurants],
-  );
+  const handleSelect = (key: string | null, index?: number) => {
+    onSelectPlaceRef.current?.(key);
+    if (key !== null && typeof index === "number") {
+      onMarkerClickRef.current?.(index);
+    }
+  };
 
-  // Initialize map once when container becomes visible
+  // Initialize Leaflet map once
   useEffect(() => {
     if (!isVisible || !mapContainerRef.current) return;
     if ((mapContainerRef.current as any)._leaflet_id) return;
@@ -304,15 +453,14 @@ export default function RestaurantMap({
 
     const initMap = async () => {
       const container = mapContainerRef.current;
-      if (!container) return;
-      if ((container as any)._leaflet_id) return;
+      if (!container || (container as any)._leaflet_id) return;
 
       const L = await import("leaflet");
-      if (cancelled) return;
-      if ((container as any)._leaflet_id) return;
+      if (cancelled || (container as any)._leaflet_id) return;
 
       map = L.map(container, {
         preferCanvas: true,
+        zoomControl: false,
         zoomSnap: 0.25,
         zoomDelta: 0.5,
         wheelPxPerZoomLevel: 90,
@@ -321,11 +469,20 @@ export default function RestaurantMap({
         inertiaMaxSpeed: 1800,
         bounceAtZoomLimits: false,
         tapTolerance: 20,
-      }).setView([32.7157, -117.1611], 13);
+      }).setView([32.732, -117.152], 13);
+
+      // Desktop-only bottom-right zoom controls (never collide with top search or mobile touch)
+      if (
+        typeof window !== "undefined" &&
+        window.innerWidth >= 1024 &&
+        typeof L.control?.zoom === "function"
+      ) {
+        L.control.zoom({ position: "bottomright" }).addTo(map);
+      }
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         keepBuffer: 4,
         updateWhenIdle: false,
         updateWhenZooming: false,
@@ -338,16 +495,35 @@ export default function RestaurantMap({
       layerGroupRef.current = layerGroup;
       LRef.current = L;
 
-      fitToBounds(map, restaurantsRef.current);
-      renderMarkers(
-        L,
-        map,
-        layerGroup,
-        restaurantsRef.current,
-        selectedDateTimeRef.current,
-        tierBenchmarksRef.current,
-        priceModeRef.current
-      );
+      const initFocus = initialFocusRef.current;
+      if (initFocus?.type === "bounds" && typeof map.fitBounds === "function") {
+        map.fitBounds(initFocus.bounds, { padding: [52, 52], maxZoom: 15 });
+      } else if (initFocus?.type === "point" && typeof map.setView === "function") {
+        map.setView([initFocus.lat, initFocus.lng], initFocus.zoom ?? 15);
+      } else if (venuesRef.current.length > 0 && venuesRef.current.length <= 40) {
+        fitToVenues(map, venuesRef.current);
+      }
+
+      renderMarkers(L, map, layerGroup, venuesRef.current, selectedKeyRef.current, handleSelect);
+
+      if (userLocationRef.current) {
+        const userIcon = L.divIcon({
+          className: "user-location-marker",
+          html: `<div class="user-location-dot" aria-label="Your location"></div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9],
+        });
+        userMarkerRef.current = L.marker(
+          [userLocationRef.current.lat, userLocationRef.current.lng],
+          { icon: userIcon, zIndexOffset: 900 },
+        ).addTo(map);
+      }
+
+      const emitBounds = () => {
+        const box = readBoundsBox(map);
+        if (box) onBoundsChangeRef.current?.(box);
+      };
+      emitBounds();
 
       const scheduleRender = () => {
         if (rafId !== null && typeof cancelAnimationFrame === "function") {
@@ -363,11 +539,11 @@ export default function RestaurantMap({
             latestL,
             latestMap,
             latestLayerGroup,
-            restaurantsRef.current,
-            selectedDateTimeRef.current,
-            tierBenchmarksRef.current,
-            priceModeRef.current
+            venuesRef.current,
+            selectedKeyRef.current,
+            handleSelect,
           );
+          emitBounds();
         };
         if (typeof requestAnimationFrame === "function") {
           rafId = requestAnimationFrame(doRender);
@@ -378,6 +554,9 @@ export default function RestaurantMap({
 
       map.on("zoomend", scheduleRender);
       map.on("moveend", scheduleRender);
+      map.on("click", () => {
+        onSelectPlaceRef.current?.(null);
+      });
     };
 
     initMap();
@@ -405,27 +584,37 @@ export default function RestaurantMap({
     };
   }, [isVisible]);
 
-  // Update markers when restaurants, time, or price mode changes
+  // Re-render markers whenever venues or selection changes
   useEffect(() => {
     const map = mapInstanceRef.current;
     const layerGroup = layerGroupRef.current;
     const L = LRef.current;
     if (!map || !layerGroup || !L) return;
 
-    renderMarkers(L, map, layerGroup, restaurants, selectedDateTime, tierBenchmarks, priceMode);
-  }, [restaurants, selectedDateTime, tierBenchmarks, priceMode]);
+    renderMarkers(L, map, layerGroup, resolvedVenues, selectedPlaceKey, handleSelect);
+  }, [resolvedVenues, selectedPlaceKey]);
 
-  // Invalidate size when visibility changes to visible
+  // Respond to explicit camera focus changes (neighborhood select, Top Deals click, GPS)
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !isVisible) return;
-    const timer = setTimeout(() => {
-      map.invalidateSize();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [isVisible]);
+    if (!map || !focusTarget) return;
+    if (focusTarget.type === "bounds" && typeof map.fitBounds === "function") {
+      map.fitBounds(focusTarget.bounds, { padding: [56, 56], maxZoom: 15 });
+    } else if (focusTarget.type === "point" && typeof map.setView === "function") {
+      const currentZoom = typeof map.getZoom === "function" ? map.getZoom() : 13;
+      map.setView(
+        [focusTarget.lat, focusTarget.lng],
+        Math.max(currentZoom, focusTarget.zoom ?? 15.5),
+        { animate: true },
+      );
+    } else if (focusTarget.type === "fit_all") {
+      if (typeof map.setView === "function") {
+        map.setView([32.732, -117.152], 13, { animate: true });
+      }
+    }
+  }, [focusTarget]);
 
-  // Update user location marker
+  // Update user GPS marker
   useEffect(() => {
     const map = mapInstanceRef.current;
     const L = LRef.current;
@@ -438,63 +627,23 @@ export default function RestaurantMap({
 
     if (userLocation) {
       const icon = L.divIcon({
-        className: "custom-marker user-location",
-        html: `<div class="marker-pin"></div>`,
-        iconSize: [14, 14],
-        iconAnchor: [7, 7],
+        className: "user-location-marker",
+        html: `<div class="user-location-dot" aria-label="Your location"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
       });
-      userMarkerRef.current = L.marker([userLocation.lat, userLocation.lng], { icon }).addTo(map);
+      userMarkerRef.current = L.marker([userLocation.lat, userLocation.lng], {
+        icon,
+        zIndexOffset: 900,
+      }).addTo(map);
     }
   }, [userLocation]);
 
-  // Handle popup "View details" clicks via delegation
-  useEffect(() => {
-    const container = mapContainerRef.current;
-    if (!container) return;
-
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const link = target.closest(".popup-link") as HTMLElement | null;
-      if (link) {
-        const index = parseInt(link.getAttribute("data-index") || "", 10);
-        if (!isNaN(index)) onMarkerClickRef.current(index);
-      }
-    };
-
-    container.addEventListener("click", handleClick);
-    return () => container.removeEventListener("click", handleClick);
-  }, []);
-
   return (
-    <div className="relative">
-      <div
-        ref={mapContainerRef}
-        data-testid="restaurant-map"
-        className={`w-full rounded-xl border border-gray-200 ${
-          desktopSplit
-            ? "h-[70vh] min-h-[460px] max-h-[640px] lg:h-[calc(100vh-176px)] lg:max-h-none"
-            : "h-[70vh] min-h-[460px] max-h-[640px] sm:h-[600px]"
-        }`}
-      />
-      {hasAnyPricePins && (
-        <div className="absolute top-3 right-3 z-[400] bg-white/95 border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-1 pointer-events-none">
-          <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
-            {priceMode === "all_in" ? "All-In $ (tax+tip)" : "Menu $ (pre-tax)"}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="px-1.5 py-0 rounded-full bg-emerald-600 text-white font-bold text-[10px]">
-              {priceMode === "all_in" ? "$19" : "$15"}
-            </span>
-            <span className="font-medium text-gray-700">HH Active Now</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="px-1.5 py-0 rounded-full bg-white text-gray-900 border border-amber-500 font-bold text-[10px]">
-              {priceMode === "all_in" ? "$18" : "$14"}
-            </span>
-            <span className="font-medium text-gray-700">All-Day Meal</span>
-          </div>
-        </div>
-      )}
-    </div>
+    <div
+      ref={mapContainerRef}
+      data-testid="restaurant-map"
+      className="sdh-muted-map w-full h-full"
+    />
   );
 }

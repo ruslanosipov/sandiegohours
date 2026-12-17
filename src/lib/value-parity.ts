@@ -31,6 +31,12 @@ export function computeAllInPrice(menuPrice: number, tier: DiningTier): number {
 
 export interface MealValueEvaluation {
   hasValueData: boolean;
+  /** True when venue has menu_data.csv cheapest_food_price / cheapest_drink_price without full value_menu */
+  hasHhItemPrices: boolean;
+  hhMenuMinPrice: number | null;
+  hhFoodPrice: number | null;
+  hhDrinkPrice: number | null;
+  isHhItemPriceInactive: boolean;
   tier: DiningTier;
   tierLabel: string;
   bayesianRating: number;
@@ -192,6 +198,24 @@ export function evaluateMealValue(
   }
 
   const hasValueData = effectiveMealPrice !== null && (vm?.key_dishes?.length ?? 0) > 0;
+  const hhFoodPrice =
+    typeof place.cheapest_food_price === 'number' &&
+    Number.isFinite(place.cheapest_food_price) &&
+    place.cheapest_food_price > 0
+      ? Math.round(place.cheapest_food_price * 100) / 100
+      : null;
+  const hhDrinkPrice =
+    typeof place.cheapest_drink_price === 'number' &&
+    Number.isFinite(place.cheapest_drink_price) &&
+    place.cheapest_drink_price > 0
+      ? Math.round(place.cheapest_drink_price * 100) / 100
+      : null;
+  const hhPrices = [hhFoodPrice, hhDrinkPrice].filter((v): v is number => v !== null);
+  const hhMenuMinPrice = hhPrices.length > 0 ? Math.min(...hhPrices) : null;
+  const hasHhItemPrices = !hasValueData && hhMenuMinPrice !== null;
+  const hasAnyHhSchedule = Boolean(place.happy_hour_times && place.happy_hour_times.trim() !== '');
+  const isHhItemPriceInactive = hasHhItemPrices && hasAnyHhSchedule && !isHappyHourActiveNow;
+
   const isHhPriceInactive = isUsingHhPrice && !isHappyHourActiveNow;
   const dollarSavings =
     effectiveMealPrice !== null ? Math.round(expectedPrice - effectiveMealPrice) : null;
@@ -212,10 +236,19 @@ export function evaluateMealValue(
     const liveBonus = isUsingHhPrice && isHappyHourActiveNow ? 0.05 : 0;
     const inactiveHhPenalty = isHhPriceInactive ? 0.55 : 0;
     internalRank = (pctBelowParity + liveBonus) * qualityFactor - inactiveHhPenalty;
+  } else if (hasHhItemPrices && hhMenuMinPrice !== null) {
+    const qualityFactor = passesQualityFloor ? 1 + (bayesianRating - VALUE_QUALITY_FLOOR) * 0.35 : 0.25;
+    const cheapness = Math.max(0, (12 - hhMenuMinPrice) / 24);
+    internalRank = cheapness * qualityFactor - (isHhItemPriceInactive ? 0.45 : 0);
   }
 
   return {
     hasValueData,
+    hasHhItemPrices,
+    hhMenuMinPrice,
+    hhFoodPrice,
+    hhDrinkPrice,
+    isHhItemPriceInactive,
     tier,
     tierLabel: getTierLabel(tier),
     bayesianRating,
@@ -244,3 +277,190 @@ export function formatMealBadgePrice(price: number): string {
 export function formatDishPrice(price: number): string {
   return Number.isInteger(price) ? `$${price}` : `$${price.toFixed(2)}`;
 }
+
+export type DealVerdict = 'steal' | 'good_deal' | 'fair' | 'inactive_hh' | 'info_only';
+
+export const DEAL_VERDICT_PRIORITY: Record<DealVerdict, number> = {
+  steal: 4,
+  good_deal: 3,
+  fair: 2,
+  inactive_hh: 1,
+  info_only: 0,
+};
+
+/**
+ * Calibrated deal quality verdict (Axis 1) separated cleanly from live HH status (Axis 2).
+ * Thresholds are calibrated to San Diego Hours real dataset quantiles:
+ * - Steal (~top 22%): >=4.2★ Bayes AND (>=30% below peer avg & >=$5 menu savings, OR active/all-day $$$ HH <=$24)
+ * - Good Deal (p50-p75): >=4.2★ Bayes AND (>=12% below peer avg OR >=$3 menu savings)
+ * - Fair: remaining priced spots (including <4.2★ spots capped here)
+ * - Inactive HH: priced only via Happy Hour when HH is not currently active
+ * - Info Only: no parsed menu meal price
+ */
+export function classifyDealVerdict(evaluation: MealValueEvaluation): DealVerdict {
+  // Path A: Full value_menu meal evaluation
+  if (evaluation.hasValueData && evaluation.effectiveMealPrice !== null) {
+    if (evaluation.isHhPriceInactive) {
+      return 'inactive_hh';
+    }
+    if (
+      evaluation.passesQualityFloor &&
+      evaluation.pctBelowParity !== null &&
+      evaluation.dollarSavings !== null
+    ) {
+      const isLiveUpscaleSteal =
+        evaluation.isUpscaleSteal &&
+        evaluation.isUsingHhPrice &&
+        !evaluation.isHhPriceInactive &&
+        evaluation.effectiveMealPrice <= 24;
+      if (
+        ((evaluation.pctBelowParity >= 0.3 && evaluation.dollarSavings >= 5) ||
+          isLiveUpscaleSteal) &&
+        evaluation.effectiveMealPrice <= 24
+      ) {
+        return 'steal';
+      }
+      if (evaluation.pctBelowParity >= 0.12 && evaluation.dollarSavings >= 3) {
+        return 'good_deal';
+      }
+    }
+    return 'fair';
+  }
+
+  // Path B: menu_data.csv Happy Hour item pricing (190+ spots incl. Dunedin)
+  if (evaluation.hasHhItemPrices && evaluation.hhMenuMinPrice !== null) {
+    if (evaluation.isHhItemPriceInactive) {
+      return 'inactive_hh';
+    }
+    if (evaluation.passesQualityFloor) {
+      const cheapDrink = evaluation.hhDrinkPrice !== null && evaluation.hhDrinkPrice <= 5;
+      const cheapFood = evaluation.hhFoodPrice !== null && evaluation.hhFoodPrice <= 7;
+      if ((cheapDrink && cheapFood) || (evaluation.hhMenuMinPrice <= 4 && evaluation.hhDrinkPrice !== null && evaluation.hhFoodPrice !== null)) {
+        return 'steal';
+      }
+      if (
+        (evaluation.hhDrinkPrice !== null && evaluation.hhDrinkPrice <= 7) ||
+        (evaluation.hhFoodPrice !== null && evaluation.hhFoodPrice <= 9)
+      ) {
+        return 'good_deal';
+      }
+    }
+    return 'fair';
+  }
+
+  return 'info_only';
+}
+
+export interface DealVerdictHeadline {
+  verdict: DealVerdict;
+  badgeLabel: string;
+  priceText: string;
+  comparisonText: string;
+}
+
+/**
+ * Plain-English verdict copy for SpotDetailCard & TopDealsSheet.
+ * Scales both meal price and expected peer average consistently in All-In mode.
+ */
+export function formatVerdictHeadline(
+  evaluation: MealValueEvaluation,
+  priceMode: PriceDisplayMode = 'all_in',
+): DealVerdictHeadline {
+  const verdict = classifyDealVerdict(evaluation);
+  const isAllIn = priceMode === 'all_in';
+  const unitLabel = isAllIn ? 'all-in' : 'menu';
+
+  // Path B: menu_data.csv HH item prices (honest starting item price, never fake full-meal math)
+  if (evaluation.hasHhItemPrices && evaluation.hhMenuMinPrice !== null) {
+    const minStr = formatDishPrice(evaluation.hhMenuMinPrice);
+    const parts: string[] = [];
+    if (evaluation.hhFoodPrice !== null) parts.push(`${formatDishPrice(evaluation.hhFoodPrice)} food`);
+    if (evaluation.hhDrinkPrice !== null) parts.push(`${formatDishPrice(evaluation.hhDrinkPrice)} drinks`);
+    const summaryDetail = parts.join(' · ');
+
+    if (verdict === 'inactive_hh') {
+      return {
+        verdict,
+        badgeLabel: 'HH LATER',
+        priceText: `HH from ${minStr}`,
+        comparisonText: summaryDetail ? `${summaryDetail} during HH` : 'Available during Happy Hour',
+      };
+    }
+    const badgeLabel =
+      verdict === 'steal' ? 'STEAL' : verdict === 'good_deal' ? 'GOOD DEAL' : 'TYPICAL';
+    return {
+      verdict,
+      badgeLabel,
+      priceText: `HH from ${minStr}`,
+      comparisonText: summaryDetail || 'Happy Hour specials',
+    };
+  }
+
+  if (verdict === 'info_only' || evaluation.effectiveMealPrice === null) {
+    return {
+      verdict: 'info_only',
+      badgeLabel: 'HH HOURS',
+      priceText: '',
+      comparisonText: 'Happy hour specials — tap Menu for prices',
+    };
+  }
+
+  const shownPrice = Math.round(
+    isAllIn
+      ? computeAllInPrice(evaluation.effectiveMealPrice, evaluation.tier)
+      : evaluation.effectiveMealPrice,
+  );
+  const shownExpected = Math.round(
+    isAllIn
+      ? computeAllInPrice(evaluation.expectedPrice, evaluation.tier)
+      : evaluation.expectedPrice,
+  );
+  const shownSavings = shownExpected - shownPrice;
+  const priceText = `~$${shownPrice} ${unitLabel}`;
+
+  if (verdict === 'inactive_hh') {
+    return {
+      verdict,
+      badgeLabel: 'HH LATER',
+      priceText: `~$${shownPrice} HH ${unitLabel}`,
+      comparisonText: `During Happy Hour (typical ${evaluation.tierLabel}: $${shownExpected})`,
+    };
+  }
+
+  if (verdict === 'steal') {
+    return {
+      verdict,
+      badgeLabel: 'STEAL',
+      priceText,
+      comparisonText:
+        shownSavings > 0
+          ? `Save ~$${shownSavings} vs ${evaluation.tierLabel}`
+          : `Upscale Happy Hour steal`,
+    };
+  }
+
+  if (verdict === 'good_deal') {
+    return {
+      verdict,
+      badgeLabel: 'GOOD DEAL',
+      priceText,
+      comparisonText:
+        shownSavings > 0
+          ? `Save ~$${shownSavings} vs ${evaluation.tierLabel}`
+          : `Below ${evaluation.tierLabel} avg ($${shownExpected})`,
+    };
+  }
+
+  return {
+    verdict: 'fair',
+    badgeLabel: 'TYPICAL',
+    priceText,
+    comparisonText:
+      shownSavings >= 2
+        ? `Save ~$${shownSavings} vs ${evaluation.tierLabel} ($${shownExpected})`
+        : shownSavings <= -3
+          ? `Above ${evaluation.tierLabel} avg ($${shownExpected})`
+          : `Near ${evaluation.tierLabel} avg ($${shownExpected})`,
+  };
+}
+

@@ -5,13 +5,18 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #1f2937;
+  --background: #f8fafc;
+  --foreground: #0f172a;
 }
 
+html,
 body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
   background: var(--background);
   color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Smooth mobile touch panning & compositing for Leaflet */
@@ -19,251 +24,249 @@ body {
   touch-action: none;
   overscroll-behavior: contain;
   -webkit-tap-highlight-color: transparent;
+  background: #e9ecef;
+  font-family: inherit;
 }
 
 .leaflet-zoom-animated {
   will-change: transform;
 }
 
-/* Custom Leaflet marker styles */
-.leaflet-marker-icon.custom-marker {
+/* Calm, low-chroma desaturated OSM cartography so deal pins pop effortlessly */
+.sdh-muted-map .leaflet-tile-pane {
+  filter: saturate(0.18) brightness(1.06) contrast(0.92);
+}
+
+/* Hide scrollbars on horizontal filter chip strip */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* =========================================================================
+   San Diego Hours v3 — 2-Axis Semantic Map Markers
+   Axis 1 (Fill & Luminance Polarity) = Deal Verdict
+   Axis 2 (Inline Lightning Bolt ⚡)   = Live Happy Hour Now
+   ========================================================================= */
+
+.leaflet-marker-icon.deal-marker,
+.leaflet-marker-icon.deal-dot-marker,
+.leaflet-marker-icon.deal-cluster-marker,
+.leaflet-marker-icon.user-location-marker {
   background: transparent;
   border: none;
 }
 
-.leaflet-marker-icon.custom-marker .marker-pin {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 2px solid white;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+.deal-pin {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-}
-
-.leaflet-marker-icon.custom-marker.active .marker-pin {
-  background-color: #059669;
-}
-
-.leaflet-marker-icon.custom-marker.inactive .marker-pin {
-  background-color: #9ca3af;
-}
-
-/* Dollar price pill pins for value-parsed venues */
-.leaflet-marker-icon.price-marker {
-  background: transparent;
-  border: none;
-}
-
-.leaflet-marker-icon.price-marker .price-pin {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 8px;
+  gap: 2px;
+  padding: 3px 9px;
   border-radius: 9999px;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 12px;
-  line-height: 1.25;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
   white-space: nowrap;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-  transform: translate(-50%, -50%);
-  position: absolute;
-  left: 50%;
-  top: 50%;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
 }
 
-.leaflet-marker-icon.price-marker .price-pin:hover {
+.deal-pin:hover {
   transform: translate(-50%, -50%) scale(1.08);
-  z-index: 999;
 }
 
-.leaflet-marker-icon.price-marker.hh-active .price-pin {
-  background-color: #059669;
+/* Steal: Deep Emerald #047857 + white text (5.48:1 WCAG AA+) */
+.deal-pin--steal {
+  background-color: #047857;
   color: #ffffff;
   border: 2px solid #ffffff;
 }
 
-.leaflet-marker-icon.price-marker.value-meal .price-pin {
-  background-color: #ffffff;
+/* Good Deal: Warm Amber #FBBF24 + dark ink #111827 (11.5:1 WCAG AAA) */
+.deal-pin--good {
+  background-color: #fbbf24;
   color: #111827;
-  border: 2px solid #d97706;
+  border: 2px solid #ffffff;
 }
 
-.leaflet-marker-icon.price-marker.hh-inactive .price-pin {
-  background-color: #f3f4f6;
-  color: #4b5563;
-  border: 2px solid #9ca3af;
+/* Fair / Typical: Crisp White + slate ink (12.6:1 WCAG AAA) */
+.deal-pin--fair {
+  background-color: #ffffff;
+  color: #334155;
+  border: 1.5px solid #94a3b8;
 }
 
-.marker-popup .popup-meal-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
+/* Inactive HH-only price: muted dashed gray */
+.deal-pin--inactive {
+  background-color: #f1f5f9;
+  color: #64748b;
+  border: 1.5px dashed #94a3b8;
+  opacity: 0.85;
 }
 
-.marker-popup .popup-meal-badge {
+/* Axis 2: Live Happy Hour subtle aura + inline lightning bolt */
+.deal-pin--live.deal-pin--steal {
+  box-shadow: 0 0 0 2px rgba(4, 120, 87, 0.28), 0 2px 6px rgba(15, 23, 42, 0.24);
+}
+.deal-pin--live.deal-pin--good {
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.28), 0 2px 6px rgba(15, 23, 42, 0.22);
+}
+
+.deal-bolt {
   display: inline-block;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background-color: #111827;
-  color: #ffffff;
+  width: 10px;
+  height: 11px;
+  flex-shrink: 0;
 }
 
-.marker-popup .popup-meal-badge.hh {
-  background-color: #059669;
+.deal-pin--steal .deal-bolt {
+  color: #fde047;
+}
+.deal-pin--good .deal-bolt {
+  color: #92400e;
+}
+.deal-pin--fair .deal-bolt {
+  color: #047857;
 }
 
-.marker-popup .popup-dishes {
-  background-color: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 6px;
-  padding: 6px 8px;
-  margin-bottom: 8px;
-  font-size: 12px;
+/* Selected pin highlight */
+.deal-pin--selected {
+  transform: translate(-50%, -50%) scale(1.16) !important;
+  box-shadow: 0 0 0 3px #0f172a, 0 6px 16px rgba(15, 23, 42, 0.35) !important;
+  z-index: 1000;
 }
 
-.marker-popup .popup-dish-line {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: #1f2937;
-}
-
-.marker-popup .popup-dish-line + .popup-dish-line {
-  margin-top: 3px;
-}
-
-.marker-popup .popup-dish-price {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.leaflet-marker-icon.custom-marker.user-location .marker-pin {
-  width: 14px;
-  height: 14px;
-  background-color: #3b82f6;
-  border: 2px solid white;
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.3);
-}
-
-/* Custom cluster styles */
-.leaflet-marker-icon.custom-cluster {
-  background: transparent;
-  border: none;
-}
-
-.leaflet-marker-icon.custom-cluster .cluster-pin {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  color: white;
-  font-weight: 700;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid white;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+/* Info-Only HH Dots (no parsed menu $) */
+.deal-dot {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
   cursor: pointer;
+  transition: transform 0.12s ease;
 }
 
-.leaflet-marker-icon.custom-cluster.active .cluster-pin {
-  background-color: #059669;
+.deal-dot--live {
+  background-color: #10b981;
 }
 
-.leaflet-marker-icon.custom-cluster.active .cluster-pin:hover {
+.deal-dot--idle {
+  background-color: #94a3b8;
+  width: 10px;
+  height: 10px;
+}
+
+.deal-dot--other {
+  background-color: #cbd5e1;
+  border: 1.5px solid #64748b;
+  width: 8px;
+  height: 8px;
+  opacity: 0.78;
+  box-shadow: none;
+}
+
+.deal-dot--selected {
+  transform: translate(-50%, -50%) scale(1.5);
+  box-shadow: 0 0 0 3px #0f172a, 0 4px 10px rgba(15, 23, 42, 0.35);
+}
+
+/* Smart Deal-Tier Clusters */
+.deal-cluster {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 2.5px solid #ffffff;
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.deal-cluster--lg {
+  width: 40px;
+  height: 40px;
+  font-size: 13px;
+}
+
+.deal-cluster:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.deal-cluster--steal {
   background-color: #047857;
+  color: #ffffff;
 }
 
-.leaflet-marker-icon.custom-cluster.inactive .cluster-pin {
-  background-color: #9ca3af;
-}
-
-.leaflet-marker-icon.custom-cluster.inactive .cluster-pin:hover {
-  background-color: #6b7280;
-}
-
-.leaflet-marker-icon.custom-cluster.active .cluster-pin {
-  background-color: #059669;
-}
-
-.leaflet-marker-icon.custom-cluster.active .cluster-pin:hover {
-  background-color: #047857;
-}
-
-.leaflet-marker-icon.custom-cluster.inactive .cluster-pin {
-  background-color: #9ca3af;
-}
-
-.leaflet-marker-icon.custom-cluster.inactive .cluster-pin:hover {
-  background-color: #6b7280;
-}
-
-/* Popup styles */
-.leaflet-popup-content-wrapper {
-  border-radius: 8px;
-  padding: 0;
-  overflow: hidden;
-}
-
-.leaflet-popup-content {
-  margin: 0;
-  padding: 12px 16px;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.marker-popup h4 {
-  font-weight: 700;
-  margin-bottom: 4px;
+.deal-cluster--good {
+  background-color: #fbbf24;
   color: #111827;
 }
 
-.marker-popup .popup-status {
-  display: inline-block;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  margin-bottom: 8px;
+.deal-cluster--fair {
+  background-color: #475569;
+  color: #ffffff;
 }
 
-.marker-popup .popup-status.active {
-  background-color: #d1fae5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
+/* Gold corner star pip on clusters containing Steals */
+.deal-cluster-star {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: #fbbf24;
+  color: #111827;
+  border: 1.5px solid #ffffff;
+  font-size: 9px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
 }
 
-.marker-popup .popup-status.inactive {
-  background-color: #f3f4f6;
-  color: #4b5563;
-  border: 1px solid #e5e7eb;
+/* User GPS location dot */
+.user-location-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.25);
 }
 
-.marker-popup .popup-deals {
-  color: #065f46;
-  font-weight: 500;
-  margin-bottom: 8px;
-  font-size: 13px;
-}
-
-.marker-popup .popup-link {
-  color: #059669;
-  text-decoration: underline;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.marker-popup .popup-link:hover {
-  color: #047857;
+/* Clean compact Leaflet attribution */
+.leaflet-control-attribution {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #64748b !important;
+  padding: 1px 6px !important;
 }

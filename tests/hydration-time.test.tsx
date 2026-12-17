@@ -1,91 +1,63 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import HappyHourFinder from '../src/app/components/HappyHourFinder';
-import { HappyHourPlace } from '../src/types/happy-hour';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import HappyHourFinder from '@/app/components/HappyHourFinder';
 
-const mockRestaurants: HappyHourPlace[] = [
-  {
-    restaurant_name: 'Test Place',
-    address: '123 Main St',
-    phone_number: '',
-    website_url: '',
-    happy_hour_times: '',
-    regular_hours: '',
-    rating: '4.0',
-    review_count: '10',
-    price_level: 'PRICE_LEVEL_MODERATE',
-    source: 'google_maps_api',
-    freshness_date: '2026-04-20',
-  },
-];
-
-function switchToList() {
-  fireEvent.click(screen.getByRole('button', { name: 'List' }));
-}
+vi.mock('leaflet', () => import('./__mocks__/leaflet'));
 
 describe('HappyHourFinder - Hydration-Safe Time Initialization', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('Given the component mounts on a Saturday afternoon, When rendered, Then the day dropdown updates from static "Monday" default to "Saturday" via useEffect', async () => {
-    // Saturday at 3:00 PM
+  it('initializes day select to Saturday on Saturday afternoon', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date('2026-04-25T15:00:00'));
+    vi.setSystemTime(new Date(2026, 11, 19, 15, 30, 0)); // Saturday 3:30 PM
 
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-
-    await waitFor(() => {
-      const daySelect = screen.getByLabelText('Day') as HTMLSelectElement;
-      expect(daySelect.value).toBe('Saturday');
-    });
+    render(<HappyHourFinder restaurants={[]} />);
+    fireEvent.click(screen.getByTestId('filters-trigger'));
+    expect((screen.getByLabelText('Day') as HTMLSelectElement).value).toBe('Saturday');
+    expect((screen.getByLabelText('Time') as HTMLSelectElement).value).toBe('15:00');
   });
 
-  it('Given the component mounts at 9:00 AM, When rendered, Then the time dropdown updates from static "12:00" default to "09:00" via useEffect', async () => {
+  it('initializes time select to 09:00 at 9:00 AM', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date('2026-04-20T09:00:00'));
+    vi.setSystemTime(new Date(2026, 11, 17, 9, 15, 0));
 
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-
-    await waitFor(() => {
-      const timeSelect = screen.getByLabelText('Time') as HTMLSelectElement;
-      expect(timeSelect.value).toBe('09:00');
-    });
+    render(<HappyHourFinder restaurants={[]} />);
+    fireEvent.click(screen.getByTestId('filters-trigger'));
+    expect((screen.getByLabelText('Time') as HTMLSelectElement).value).toBe('09:00');
   });
 
-  it('Given the component mounts at midnight, When rendered, Then the time dropdown updates to "00:00" and displays "12:00 AM"', async () => {
+  it('initializes time select to 00:00 at midnight and displays 12:00 AM', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date('2026-04-20T00:00:00'));
+    vi.setSystemTime(new Date(2026, 11, 17, 0, 5, 0));
 
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-
-    await waitFor(() => {
-      const timeSelect = screen.getByLabelText('Time') as HTMLSelectElement;
-      expect(timeSelect.value).toBe('00:00');
-    });
+    render(<HappyHourFinder restaurants={[]} />);
+    fireEvent.click(screen.getByTestId('filters-trigger'));
+    const select = screen.getByLabelText('Time') as HTMLSelectElement;
+    expect(select.value).toBe('00:00');
+    expect(select.selectedOptions[0].textContent).toBe('12:00 AM');
   });
 
-  it('Given the component mounts at noon, When rendered, Then the time dropdown updates to "12:00" and displays "12:00 PM"', async () => {
+  it('initializes time select to 12:00 at noon and displays 12:00 PM', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date('2026-04-20T12:00:00'));
+    vi.setSystemTime(new Date(2026, 11, 17, 12, 0, 0));
 
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-
-    await waitFor(() => {
-      const timeSelect = screen.getByLabelText('Time') as HTMLSelectElement;
-      expect(timeSelect.value).toBe('12:00');
-    });
+    render(<HappyHourFinder restaurants={[]} />);
+    fireEvent.click(screen.getByTestId('filters-trigger'));
+    const select = screen.getByLabelText('Time') as HTMLSelectElement;
+    expect(select.value).toBe('12:00');
+    expect(select.selectedOptions[0].textContent).toBe('12:00 PM');
   });
 
-  it('Given the component mounts at 11:00 PM, When rendered, Then the time dropdown updates to "23:00" and displays "11:00 PM"', async () => {
+  it('initializes time select to 23:00 at 11:00 PM and displays 11:00 PM', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date('2026-04-20T23:00:00'));
+    vi.setSystemTime(new Date(2026, 11, 17, 23, 45, 0));
 
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-
-    await waitFor(() => {
-      const timeSelect = screen.getByLabelText('Time') as HTMLSelectElement;
-      expect(timeSelect.value).toBe('23:00');
-    });
+    render(<HappyHourFinder restaurants={[]} />);
+    fireEvent.click(screen.getByTestId('filters-trigger'));
+    const select = screen.getByLabelText('Time') as HTMLSelectElement;
+    expect(select.value).toBe('23:00');
+    expect(select.selectedOptions[0].textContent).toBe('11:00 PM');
   });
 });

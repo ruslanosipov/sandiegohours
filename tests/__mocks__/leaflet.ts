@@ -89,7 +89,12 @@ const mockL = {
     return marker;
   }),
   divIcon: vi.fn((options: any) => options),
+  control: {
+    zoom: vi.fn(() => ({
+      addTo: vi.fn(),
+    })),
+  },
 };
 
 export default mockL;
-export const { map, tileLayer, layerGroup, marker, divIcon } = mockL;
+export const { map, tileLayer, layerGroup, marker, divIcon, control } = mockL;

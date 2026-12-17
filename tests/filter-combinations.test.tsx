@@ -1,181 +1,134 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import HappyHourFinder from '../src/app/components/HappyHourFinder';
-import { HappyHourPlace } from '../src/types/happy-hour';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import HappyHourFinder from '@/app/components/HappyHourFinder';
+import { HappyHourPlace } from '@/types/happy-hour';
 
-// Fixed to Monday at 5:00 PM for consistent testing
-const FIXED_DATE = new Date('2026-04-20T17:00:00');
+vi.mock('leaflet', () => import('./__mocks__/leaflet'));
 
-const mockRestaurants: HappyHourPlace[] = [
+const PLACES: HappyHourPlace[] = [
   {
+    place_id: 'sushi-mon',
     restaurant_name: 'Sushi Monday',
-    address: '111 Adams Ave',
+    address: '100 Main St, San Diego, CA 92101',
     phone_number: '',
     website_url: '',
-    happy_hour_times: 'Monday: 4:00 PM - 6:00 PM | Wednesday: 4:00 PM - 6:00 PM',
+    happy_hour_times: 'Monday: 4:00 PM - 6:00 PM',
     regular_hours: '',
     rating: '4.5',
-    review_count: '100',
+    review_count: '200',
     price_level: 'PRICE_LEVEL_MODERATE',
-    source: 'google_maps_api',
-    freshness_date: '2026-04-20',
+    source: 'Website',
+    freshness_date: '2026-12-15',
+    latitude: '32.715',
+    longitude: '-117.161',
+    value_menu: {
+      dining_tier: 'casual',
+      meal_price_usd: 14,
+      key_dishes: [{ name: 'Spicy Tuna Roll', price: 8, window: 'all_day' }],
+    },
   },
   {
-    restaurant_name: 'Taco Tuesday',
-    address: '222 El Cajon Blvd',
+    place_id: 'sushi-palace',
+    restaurant_name: 'Sushi Palace',
+    address: '200 Fifth Ave, San Diego, CA 92101',
     phone_number: '',
     website_url: '',
-    happy_hour_times: 'Tuesday: 3:00 PM - 5:00 PM | Wednesday: 3:00 PM - 5:00 PM',
+    happy_hour_times: 'Tuesday: 3:00 PM - 5:00 PM',
     regular_hours: '',
-    rating: '4.2',
-    review_count: '80',
-    price_level: 'PRICE_LEVEL_INEXPENSIVE',
-    source: 'google_maps_api',
-    freshness_date: '2026-04-20',
+    rating: '4.6',
+    review_count: '310',
+    price_level: 'PRICE_LEVEL_MODERATE',
+    source: 'Website',
+    freshness_date: '2026-12-15',
+    latitude: '32.716',
+    longitude: '-117.160',
+    value_menu: {
+      dining_tier: 'casual',
+      meal_price_usd: 15,
+      key_dishes: [{ name: 'Salmon Sashimi', price: 9, window: 'happy_hour' }],
+    },
   },
   {
-    restaurant_name: 'No HH Diner',
-    address: '333 Main St',
+    place_id: 'burger-spot',
+    restaurant_name: 'Adams Burger House',
+    address: '3000 Adams Ave, San Diego, CA 92116',
     phone_number: '',
     website_url: '',
     happy_hour_times: '',
     regular_hours: '',
-    rating: '4.0',
-    review_count: '50',
-    price_level: 'PRICE_LEVEL_INEXPENSIVE',
-    source: 'google_maps_api',
-    freshness_date: '2026-04-20',
-  },
-  {
-    restaurant_name: 'Sushi Palace',
-    address: '444 Oak St',
-    phone_number: '',
-    website_url: '',
-    happy_hour_times: 'Monday: 5:00 PM - 7:00 PM | Friday: 5:00 PM - 7:00 PM',
-    regular_hours: '',
-    rating: '4.8',
-    review_count: '200',
-    price_level: 'PRICE_LEVEL_EXPENSIVE',
-    source: 'google_maps_api',
-    freshness_date: '2026-04-20',
+    rating: '4.5',
+    review_count: '500',
+    price_level: 'PRICE_LEVEL_MODERATE',
+    source: 'Value Menu',
+    freshness_date: '2026-12-15',
+    latitude: '32.763',
+    longitude: '-117.129',
+    value_menu: {
+      dining_tier: 'casual',
+      meal_price_usd: 12,
+      key_dishes: [{ name: 'Smash Burger', price: 10, window: 'all_day' }],
+    },
   },
 ];
 
-function switchToList() {
-  fireEvent.click(screen.getByRole('button', { name: 'List' }));
-}
-
-describe('HappyHourFinder - Filter Combinations', () => {
+describe('HappyHourFinder - Filter Combinations (Map-First)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(FIXED_DATE);
+    // Tuesday 4:00 PM
+    vi.setSystemTime(new Date(2026, 11, 15, 16, 0, 0));
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
+  it('filters by search query across restaurant names in Top Deals Here', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    const input = screen.getByPlaceholderText(/Search spots/i);
+    fireEvent.change(input, { target: { value: 'Sushi' } });
+
+    fireEvent.click(screen.getByTestId('top-deals-trigger'));
+    const sheet = screen.getByTestId('top-deals-sheet');
+    expect(sheet).toHaveTextContent('Sushi Monday');
+    expect(sheet).toHaveTextContent('Sushi Palace');
+    expect(sheet).not.toHaveTextContent('Adams Burger House');
   });
 
-  it('Given search "Sushi" and Has happy hour checked, When both filters are active, Then only "Sushi Monday" and "Sushi Palace" are shown (both have happy hours)', async () => {
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-    switchToList();
+  it('combines search query with Live HH chip', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    fireEvent.change(screen.getByPlaceholderText(/Search spots/i), { target: { value: 'Sushi' } });
+    fireEvent.click(screen.getByRole('button', { name: /Live HH/i }));
 
-    const searchInput = screen.getByPlaceholderText('Restaurant name or address...');
-    fireEvent.change(searchInput, { target: { value: 'Sushi' } });
-
-    await waitFor(() => {
-      expect(screen.getByText('Sushi Monday')).toBeInTheDocument();
-      // Sushi Palace is active now (5 PM), so it stays
-      expect(screen.getByText('Sushi Palace')).toBeInTheDocument();
-      expect(screen.queryByText('Taco Tuesday')).not.toBeInTheDocument();
-      expect(screen.queryByText('No HH Diner')).not.toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByTestId('top-deals-trigger'));
+    const sheet = screen.getByTestId('top-deals-sheet');
+    expect(sheet).toHaveTextContent('Sushi Palace');
+    expect(sheet).not.toHaveTextContent('Sushi Monday');
   });
 
-  it('Given day is set to Tuesday and Has happy hour checked, When filters are active, Then places WITH any happy hour data are shown', async () => {
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-    switchToList();
+  it('shows empty state when combined search and Live HH match zero places', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    fireEvent.change(screen.getByPlaceholderText(/Search spots/i), { target: { value: 'Burger' } });
+    fireEvent.click(screen.getByRole('button', { name: /Live HH/i }));
 
-    const daySelect = screen.getByLabelText('Day');
-    fireEvent.change(daySelect, { target: { value: 'Tuesday' } });
-
-    await waitFor(() => {
-      // Sushi Monday HAS happy hour data (Monday/Wednesday) → shown
-      expect(screen.getByText('Sushi Monday')).toBeInTheDocument();
-      // Taco Tuesday HAS happy hour data → shown
-      expect(screen.getByText('Taco Tuesday')).toBeInTheDocument();
-      // No HH Diner has NO happy hour data → hidden
-      expect(screen.queryByText('No HH Diner')).not.toBeInTheDocument();
-      // Sushi Palace HAS happy hour data → shown
-      expect(screen.getByText('Sushi Palace')).toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByTestId('top-deals-trigger'));
+    expect(screen.getByTestId('top-deals-sheet')).toHaveTextContent(/No spots match/i);
   });
 
-  it('Given search "Sushi", day is Tuesday, and Happy hour now checked, When all three filters are active, Then zero places are shown and "No places found" appears', async () => {
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-    switchToList();
+  it('restores all matching deals when search query is cleared', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    const input = screen.getByPlaceholderText(/Search spots/i);
+    fireEvent.change(input, { target: { value: 'Burger' } });
+    fireEvent.click(screen.getByRole('button', { name: /Clear search/i }));
 
-    fireEvent.change(screen.getByPlaceholderText('Restaurant name or address...'), {
-      target: { value: 'Sushi' },
-    });
-    fireEvent.change(screen.getByLabelText('Day'), { target: { value: 'Tuesday' } });
-    fireEvent.click(screen.getByLabelText('Happy hour now'));
-
-    await waitFor(() => {
-      // Sushi Monday has no Tuesday HH, Sushi Palace has no Tuesday HH -> none shown
-      expect(screen.queryByText('Sushi Monday')).not.toBeInTheDocument();
-      expect(screen.queryByText('Sushi Palace')).not.toBeInTheDocument();
-      expect(screen.getByText('No places found.')).toBeInTheDocument();
-      expect(screen.getByText(/Try changing your search or filters/i)).toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByTestId('top-deals-trigger'));
+    const sheet = screen.getByTestId('top-deals-sheet');
+    expect(sheet).toHaveTextContent('Sushi Monday');
+    expect(sheet).toHaveTextContent('Adams Burger House');
   });
 
-  it('Given search query is cleared after filtering, When input is emptied, Then all restaurants matching other active filters are shown again', async () => {
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-    switchToList();
+  it('matches address street names when searching', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    fireEvent.change(screen.getByPlaceholderText(/Search spots/i), { target: { value: 'Adams Ave' } });
 
-    const searchInput = screen.getByPlaceholderText('Restaurant name or address...');
-    fireEvent.change(searchInput, { target: { value: 'Sushi' } });
-
-    await waitFor(() => {
-      expect(screen.queryByText('Taco Tuesday')).not.toBeInTheDocument();
-    });
-
-    fireEvent.change(searchInput, { target: { value: '' } });
-
-    await waitFor(() => {
-      // With Has happy hour still checked: Sushi Monday, Taco Tuesday, Sushi Palace shown
-      // No HH Diner hidden
-      expect(screen.getByText('Sushi Monday')).toBeInTheDocument();
-      expect(screen.getByText('Taco Tuesday')).toBeInTheDocument();
-      expect(screen.queryByText('No HH Diner')).not.toBeInTheDocument();
-      expect(screen.getByText('Sushi Palace')).toBeInTheDocument();
-    });
-  });
-
-  it('Given search matches address but not name, When filtering, Then the restaurant is included in results', async () => {
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-    switchToList();
-
-    const searchInput = screen.getByPlaceholderText('Restaurant name or address...');
-    fireEvent.change(searchInput, { target: { value: 'El Cajon' } });
-
-    await waitFor(() => {
-      expect(screen.getByText('Taco Tuesday')).toBeInTheDocument();
-      expect(screen.queryByText('Sushi Monday')).not.toBeInTheDocument();
-    });
-  });
-
-  it('Given results count is displayed, When search query is active, Then the count text includes the search term', async () => {
-    render(<HappyHourFinder restaurants={mockRestaurants} />);
-    switchToList();
-
-    fireEvent.change(screen.getByPlaceholderText('Restaurant name or address...'), {
-      target: { value: 'Sushi' },
-    });
-
-    await waitFor(() => {
-      // Two sushi restaurants, both have happy hours
-      expect(screen.getByText(/Showing 2 places/i)).toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByTestId('top-deals-trigger'));
+    const sheet = screen.getByTestId('top-deals-sheet');
+    expect(sheet).toHaveTextContent('Adams Burger House');
+    expect(sheet).not.toHaveTextContent('Sushi Monday');
   });
 });

@@ -1,114 +1,64 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import HappyHourFinder from '../src/app/components/HappyHourFinder';
-import { HappyHourPlace } from '../src/types/happy-hour';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import HappyHourFinder from '@/app/components/HappyHourFinder';
+import { HappyHourPlace } from '@/types/happy-hour';
 
-const FIXED_DATE = new Date('2026-04-20T17:00:00'); // Monday
+vi.mock('leaflet', () => import('./__mocks__/leaflet'));
 
-function createRestaurant(overrides: Partial<HappyHourPlace> = {}): HappyHourPlace {
-  return {
-    restaurant_name: 'Test Restaurant',
-    address: '123 Main St, San Diego, CA 92116',
+const PLACES: HappyHourPlace[] = [
+  {
+    place_id: 'alpha',
+    restaurant_name: 'Alpha Steal',
+    address: '100 Main St',
     phone_number: '',
     website_url: '',
-    happy_hour_times: '',
+    happy_hour_times: 'Thursday: 4:00 PM - 6:00 PM',
     regular_hours: '',
-    rating: '4.0',
-    review_count: '100',
+    rating: '4.6',
+    review_count: '400',
     price_level: 'PRICE_LEVEL_MODERATE',
-    source: 'google_maps_api',
-    freshness_date: '2026-04-20',
-    latitude: '32.7157',
-    longitude: '-117.1611',
-    ...overrides,
-  };
-}
+    source: 'Website',
+    freshness_date: '2026-12-15',
+    latitude: '32.715',
+    longitude: '-117.161',
+    value_menu: {
+      dining_tier: 'casual',
+      meal_price_usd: 12,
+      key_dishes: [{ name: 'Tacos', price: 8, window: 'all_day' }],
+    },
+  },
+];
 
-function switchToList() {
-  fireEvent.click(screen.getByRole('button', { name: 'List' }));
-}
-
-describe('HappyHourFinder - Tabs', () => {
+describe('HappyHourFinder - Map-First Navigation (Zero List/Map Tabs)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(FIXED_DATE);
+    vi.setSystemTime(new Date(2026, 11, 17, 17, 0, 0));
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
+  it('renders full-bleed map without legacy List/Map tab buttons', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    expect(screen.getByTestId('restaurant-map')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^List$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Map$/i })).not.toBeInTheDocument();
   });
 
-  it('renders List and Map tabs', () => {
-    render(<HappyHourFinder restaurants={[createRestaurant()]} />);
-    expect(screen.getByRole('button', { name: 'List' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Map' })).toBeInTheDocument();
+  it('opens and closes the on-demand Top Deals Here sheet cleanly', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    expect(screen.queryByTestId('top-deals-sheet')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('top-deals-trigger'));
+    expect(screen.getByTestId('top-deals-sheet')).toHaveTextContent('Alpha Steal');
+
+    fireEvent.click(screen.getByRole('button', { name: /Close top deals/i }));
+    expect(screen.queryByTestId('top-deals-sheet')).not.toBeInTheDocument();
   });
 
-  it('defaults to Map tab being active', () => {
-    render(<HappyHourFinder restaurants={[createRestaurant({ restaurant_name: 'Alpha' })]} />);
-    expect(screen.getByTestId('map-view')).not.toHaveClass('hidden');
-    expect(screen.getByTestId('list-view')).toHaveClass('hidden');
-  });
+  it('opens SpotDetailCard when selecting a row from Top Deals Here', () => {
+    render(<HappyHourFinder restaurants={PLACES} />);
+    fireEvent.click(screen.getByTestId('top-deals-trigger'));
+    fireEvent.click(screen.getByRole('button', { name: /Alpha Steal/i }));
 
-  it('switches to Map tab when clicked', async () => {
-    render(<HappyHourFinder restaurants={[createRestaurant()]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'List' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('list-view')).not.toHaveClass('hidden');
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('map-view')).not.toHaveClass('hidden');
-      expect(screen.getByTestId('restaurant-map')).toBeInTheDocument();
-    });
-  });
-
-  it('hides list and shows map when Map tab is active', async () => {
-    render(<HappyHourFinder restaurants={[createRestaurant({ restaurant_name: 'Hidden In Map' })]} />);
-    // Restaurant has no HH data so hidden by default; uncheck filter to show it
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-    expect(screen.getByTestId('list-view')).toHaveClass('hidden');
-
-    fireEvent.click(screen.getByRole('button', { name: 'List' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('list-view')).not.toHaveClass('hidden');
-      expect(screen.getByText('Hidden In Map')).toBeInTheDocument();
-    });
-  });
-
-  it('returns to List tab when List button is clicked after Map', async () => {
-    render(<HappyHourFinder restaurants={[createRestaurant({ restaurant_name: 'Back To List' })]} />);
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-    await waitFor(() => {
-      expect(screen.getByTestId('map-view')).not.toHaveClass('hidden');
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'List' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('list-view')).not.toHaveClass('hidden');
-      expect(screen.getByText('Back To List')).toBeInTheDocument();
-    });
-  });
-
-  it('applies filters to map view as well as list view', async () => {
-    const restaurants = [
-      createRestaurant({ restaurant_name: 'Has HH', happy_hour_times: 'Monday: 4:00 PM - 6:00 PM' }),
-      createRestaurant({ restaurant_name: 'No HH', happy_hour_times: '' }),
-    ];
-    render(<HappyHourFinder restaurants={restaurants} />);
-    expect(screen.getByTestId('map-view')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'List' }));
-    await waitFor(() => {
-      expect(screen.getByText('Has HH')).toBeInTheDocument();
-      expect(screen.queryByText('No HH')).not.toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-    await waitFor(() => {
-      expect(screen.getByText('No HH')).toBeInTheDocument();
-    });
+    expect(screen.queryByTestId('top-deals-sheet')).not.toBeInTheDocument();
+    expect(screen.getByTestId('spot-detail-card')).toHaveTextContent('Alpha Steal');
   });
 });

@@ -1,158 +1,71 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import HappyHourFinder from '../src/app/components/HappyHourFinder';
-import { HappyHourPlace } from '../src/types/happy-hour';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import SpotDetailCard from '@/app/components/SpotDetailCard';
+import { HappyHourPlace } from '@/types/happy-hour';
+import { DEFAULT_TIER_BENCHMARKS, evaluateMealValue } from '@/lib/value-parity';
 
-function createRestaurant(overrides: Partial<HappyHourPlace> = {}): HappyHourPlace {
+function makeMinimal(overrides: Partial<HappyHourPlace> = {}): HappyHourPlace {
   return {
-    restaurant_name: 'Test Restaurant',
-    address: '123 Main St, San Diego, CA 92116',
+    place_id: 'min-1',
+    restaurant_name: 'Minimal Tavern',
+    address: '',
     phone_number: '',
     website_url: '',
     happy_hour_times: '',
-    regular_hours: 'Monday: 11:00 AM - 10:00 PM',
-    rating: '4.5',
-    review_count: '100',
-    price_level: 'PRICE_LEVEL_MODERATE',
-    source: 'Google Maps API',
-    freshness_date: '2026-04-19',
+    regular_hours: '',
+    rating: '',
+    review_count: '',
+    price_level: '',
+    source: '',
+    freshness_date: '',
     ...overrides,
   };
 }
 
-function switchToList() {
-  fireEvent.click(screen.getByRole('button', { name: 'List' }));
-}
+describe('SpotDetailCard - Missing Data Resilience', () => {
+  it('renders cleanly with completely minimal restaurant data', () => {
+    const place = makeMinimal();
+    render(
+      <SpotDetailCard
+        restaurant={place}
+        evaluation={evaluateMealValue(place, false, DEFAULT_TIER_BENCHMARKS)}
+        isActive={false}
+        selectedDateTime={new Date(2026, 11, 17, 17, 0, 0)}
+        priceMode="all_in"
+        onClose={vi.fn()}
+      />,
+    );
 
-describe('HappyHourFinder - Missing Data Display', () => {
-  it('shows restaurant even when rating is missing', () => {
-    const restaurants = [
-      createRestaurant({ 
-        restaurant_name: 'No Rating Bar',
-        rating: '',
-        review_count: '',
-      }),
-    ];
-
-    render(<HappyHourFinder restaurants={restaurants} />);
-    switchToList();
-    // Uncheck Has happy hour since default data has no happy_hour_times
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-
-    expect(screen.getByText('No Rating Bar')).toBeInTheDocument();
-    // Should not crash, should still display the card
-    expect(screen.getByText('123 Main St')).toBeInTheDocument();
+    expect(screen.getByText('Minimal Tavern')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Directions/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Menu$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Call$/i })).not.toBeInTheDocument();
   });
 
-  it('shows restaurant even when review count is missing', () => {
-    const restaurants = [
-      createRestaurant({ 
-        restaurant_name: 'No Reviews',
-        review_count: '',
-      }),
-    ];
+  it('displays rating, reviews, price level, and formatted distance when present', () => {
+    const place = makeMinimal({
+      rating: '4.7',
+      review_count: '1250',
+      price_level: 'PRICE_LEVEL_MODERATE',
+      distance: 0.42,
+      neighborhood: 'north_park',
+    });
+    render(
+      <SpotDetailCard
+        restaurant={place}
+        evaluation={evaluateMealValue(place, false, DEFAULT_TIER_BENCHMARKS)}
+        isActive={false}
+        selectedDateTime={new Date(2026, 11, 17, 17, 0, 0)}
+        priceMode="all_in"
+        onClose={vi.fn()}
+      />,
+    );
 
-    render(<HappyHourFinder restaurants={restaurants} />);
-    switchToList();
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-
-    expect(screen.getByText('No Reviews')).toBeInTheDocument();
-  });
-
-  it('shows restaurant with empty price level', () => {
-    const restaurants = [
-      createRestaurant({ 
-        restaurant_name: 'No Price',
-        price_level: '',
-      }),
-    ];
-
-    render(<HappyHourFinder restaurants={restaurants} />);
-    switchToList();
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-
-    expect(screen.getByText('No Price')).toBeInTheDocument();
-  });
-
-  it('handles completely minimal restaurant data', () => {
-    const restaurants: HappyHourPlace[] = [
-      {
-        restaurant_name: 'Minimal',
-        address: '1 Min St',
-        phone_number: '',
-        website_url: '',
-        happy_hour_times: '',
-        regular_hours: '',
-        rating: '',
-        review_count: '',
-        price_level: '',
-        source: '',
-        freshness_date: '',
-      },
-    ];
-
-    render(<HappyHourFinder restaurants={restaurants} />);
-    switchToList();
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-
-    expect(screen.getByText('Minimal')).toBeInTheDocument();
-    expect(screen.getByText('1 Min St')).toBeInTheDocument();
-  });
-
-  it('displays rating and reviews when present', () => {
-    const restaurants = [
-      createRestaurant({ 
-        restaurant_name: 'Rated',
-        rating: '4.8',
-        review_count: '2500',
-      }),
-    ];
-
-    render(<HappyHourFinder restaurants={restaurants} />);
-    switchToList();
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-
-    // Rating should be visible
-    expect(screen.getByText(/4\.8/)).toBeInTheDocument();
-    expect(screen.getByText(/2500/)).toBeInTheDocument();
-  });
-
-  it('shows distance when location sorting is active', () => {
-    const restaurants = [
-      createRestaurant({ 
-        restaurant_name: 'Nearby',
-        latitude: '32.7630',
-        longitude: '-117.1210',
-      }),
-    ];
-
-    render(<HappyHourFinder restaurants={restaurants} />);
-    switchToList();
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-    
-    // Initially sorted by name, no distance shown
-    expect(screen.getByText('Nearby')).toBeInTheDocument();
-  });
-
-  it('handles mixed data - some with ratings, some without', () => {
-    const restaurants = [
-      createRestaurant({ 
-        restaurant_name: 'Has Rating',
-        rating: '4.5',
-        review_count: '100',
-      }),
-      createRestaurant({ 
-        restaurant_name: 'No Rating',
-        rating: '',
-        review_count: '',
-      }),
-    ];
-
-    render(<HappyHourFinder restaurants={restaurants} />);
-    switchToList();
-    fireEvent.click(screen.getByLabelText('Has happy hour'));
-
-    expect(screen.getByText('Has Rating')).toBeInTheDocument();
-    expect(screen.getByText('No Rating')).toBeInTheDocument();
+    const card = screen.getByTestId('spot-detail-card');
+    expect(card).toHaveTextContent('4.7★');
+    expect(card).toHaveTextContent('(1,250)');
+    expect(card).toHaveTextContent('$$');
+    expect(card).toHaveTextContent('North Park');
+    expect(card).toHaveTextContent('0.4 mi');
   });
 });

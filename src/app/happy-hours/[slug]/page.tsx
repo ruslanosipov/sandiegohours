@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import HappyHourFinder from '@/app/components/HappyHourFinder';
 import {
@@ -31,7 +30,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   ).length;
 
   const title = `${neighborhood.label} Happy Hours (${count} Spots & Deals)`;
-  const description = `Find ${count} happy hours in ${neighborhood.label}, San Diego. Check what's active right now, browse the map, and compare cheapest happy hour drink and food specials.`;
+  const description = `Find ${count} happy hours in ${neighborhood.label}, San Diego. Explore the live deal map, spot steals instantly, and check active happy hours.`;
   const canonicalPath = getNeighborhoodPath(neighborhood.slug);
 
   return {
@@ -66,7 +65,6 @@ export default async function NeighborhoodPage({ params }: PageProps) {
   const {
     initialRestaurants,
     coveredNeighborhoodIds,
-    coveredNeighborhoods,
     tierBenchmarks,
   } = await getSiteData();
 
@@ -105,7 +103,7 @@ export default async function NeighborhoodPage({ params }: PageProps) {
   };
 
   return (
-    <main className="min-h-screen bg-gray-50/60">
+    <main className="h-[100dvh] w-full overflow-hidden">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
@@ -116,7 +114,7 @@ export default async function NeighborhoodPage({ params }: PageProps) {
       />
 
       <h1 className="sr-only">
-        {neighborhood.label} {localValueCount > 0 ? 'Happy Hours & Value Meals' : 'Happy Hours'}
+        {neighborhood.label} {localValueCount > 0 ? 'Happy Hours & Value Meals Map' : 'Happy Hours Map'}
       </h1>
 
       <HappyHourFinder
@@ -126,34 +124,7 @@ export default async function NeighborhoodPage({ params }: PageProps) {
         neighborhoodLinkMode={true}
         allPlacesCsvUrl="/happy_hours.csv"
         tierBenchmarks={tierBenchmarks}
-        initialMode={localValueCount > 0 ? 'value' : 'happy_hour'}
-        headerStats={`${localRestaurants.length} spots in ${neighborhood.label}${localValueCount > 0 ? ` · ${localValueCount} value menus` : ''}`}
       />
-
-      {/* Sibling Neighborhood Links */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 pb-10">
-        <footer className="mt-10 pt-6 border-t border-gray-200">
-          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
-            More San Diego Neighborhood Guides
-          </h2>
-          <nav aria-label="Other San Diego neighborhoods" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            <Link href="/" className="text-emerald-700 hover:text-emerald-900 hover:underline font-medium">
-              All San Diego
-            </Link>
-            {coveredNeighborhoods
-              .filter((n) => n.id !== neighborhood.id)
-              .map((n) => (
-                <Link
-                  key={n.id}
-                  href={getNeighborhoodPath(n.id)}
-                  className="text-emerald-700 hover:text-emerald-900 hover:underline"
-                >
-                  {n.label}
-                </Link>
-              ))}
-          </nav>
-        </footer>
-      </div>
     </main>
   );
 }
