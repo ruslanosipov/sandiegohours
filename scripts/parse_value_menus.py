@@ -20,7 +20,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from ai import AsyncOpenRouterClient
-from ai.openrouter import load_local_dotenv
 from fetchers.website import AsyncWebsiteFetcher
 from processors.value_menus_async import (
     AsyncValueMenuProcessor,
@@ -224,11 +223,9 @@ async def main_async(args: argparse.Namespace) -> None:
         cleared = scrub_happy_hours_csv()
         print(f"Scrubbed {removed} rows from public/menu_data.csv and cleared {cleared} summaries in public/happy_hours.csv")
 
-    load_local_dotenv(ROOT)
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key and not gemini_key:
-        print("ERROR: Neither OPENROUTER_API_KEY nor GEMINI_API_KEY is set.")
+    if not api_key:
+        print("ERROR: OPENROUTER_API_KEY is not set.")
         sys.exit(1)
 
     out_path = Path(args.out) if args.out else VALUE_MENUS_JSON
@@ -262,11 +259,7 @@ async def main_async(args: argparse.Namespace) -> None:
         save_value_menus(merged, out_path)
         print(f"  [Checkpoint] Saved {len(merged)} total venues ({done}/{total})")
 
-    async with AsyncOpenRouterClient(
-        api_key=api_key,
-        gemini_api_key=gemini_key,
-        max_concurrent=args.concurrency,
-    ) as ai_client:
+    async with AsyncOpenRouterClient(api_key=api_key, max_concurrent=args.concurrency) as ai_client:
         async with AsyncWebsiteFetcher(
             cache_dir=CACHE_DIR,
             enable_js_render=not args.no_js,
