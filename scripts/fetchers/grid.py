@@ -46,7 +46,9 @@ DEFAULT_BBOX = {
 }
 
 # Minimum cell size in miles before we stop subdividing
-MIN_CELL_SIZE_MILES = 0.75
+# 0.35 mi lets dense corridors (North Park / 30th St / El Cajon Blvd / Convoy)
+# subdivide past Google's 60-result Text Search cap at $0 (IDs Only SKU is free).
+MIN_CELL_SIZE_MILES = 0.35
 
 # Overlap factor to avoid seam dropping (15%)
 OVERLAP_FACTOR = 0.075
@@ -59,18 +61,22 @@ TIER1_KEYWORDS = ["restaurant", "bar", "happy hour"]
 
 # Tier 2 keywords: gap fillers, run only on finalized cells
 TIER2_KEYWORDS = [
-    "pub", "brewery", "gastropub", "cocktail bar", "wine bar",
-    "sports bar", "lounge", "taproom", "distillery",
-    "seafood restaurant", "steakhouse", "sushi restaurant",
-    "mexican restaurant", "italian restaurant", "american restaurant",
-    "thai restaurant", "vietnamese restaurant", "korean restaurant",
-    "chinese restaurant", "ramen", "tacos", "burgers", "bbq", "pizza",
+    "pub", "brewery", "brewpub", "gastropub", "cocktail bar", "wine bar",
+    "sports bar", "lounge", "taproom", "distillery", "oyster bar", "bistro",
+    "seafood restaurant", "steakhouse", "sushi restaurant", "japanese restaurant",
+    "izakaya", "mexican restaurant", "italian restaurant", "american restaurant",
+    "thai restaurant", "vietnamese restaurant", "pho", "korean restaurant",
+    "chinese restaurant", "dim sum", "ramen", "tacos", "taco shop", "burgers",
+    "bbq", "pizza", "deli", "mediterranean restaurant", "greek restaurant",
+    "middle eastern restaurant", "indian restaurant", "ethiopian restaurant",
+    "russian restaurant", "georgian restaurant",
 ]
 
 # Generic "container" types that Google always appends to every place.
 # On their own they say nothing about whether the venue serves alcohol.
 _GENERIC_TYPES = {
-    "food", "point_of_interest", "establishment",
+    "food", "point_of_interest", "establishment", "service", "store",
+    "food_store", "health", "finance", "market", "supplier", "manufacturer",
 }
 
 # Specific types that reliably indicate a non-happy-hour venue.
@@ -81,17 +87,24 @@ EXCLUDED_TYPES = {
     "bakery", "ice_cream_shop", "dessert_shop", "dessert_restaurant",
     "confectionery", "donut_shop", "candy_store",
     # Fresh juice / health drinks
-    "juice_bar", "smoothie_shop",
+    "juice_bar", "juice_shop", "smoothie_shop",
     # Bubble tea / boba (commonly no liquor license)
-    "bubble_tea_store",
+    "bubble_tea_store", "coffee_roastery", "tea_house",
     # Fast food / quick-service chains unlikely to have happy hour
-    "fast_food_restaurant",
+    "fast_food_restaurant", "meal_delivery", "food_delivery", "catering_service",
     # Breakfast / brunch focused
     "breakfast_restaurant", "brunch_restaurant",
     # Non-food retail & services
     "gas_station", "convenience_store", "supermarket", "grocery_store",
-    "pharmacy", "bank", "atm", "car_repair", "car_dealer", "parking",
-    "beauty_salon", "hair_care", "nail_salon", "barber_shop", "spa", "massage",
+    "asian_grocery_store", "discount_supermarket", "butcher_shop", "farmers_market",
+    "pharmacy", "bank", "atm", "car_repair", "car_dealer", "truck_dealer", "parking",
+    "beauty_salon", "hair_care", "hair_salon", "nail_salon", "barber_shop", "spa", "massage",
+    "clothing_store", "home_goods_store", "home_improvement_store", "furniture_store",
+    "department_store", "discount_store", "shoe_store", "gift_shop", "jewelry_store",
+    "art_gallery", "florist", "deli",
+    "aircraft_rental_service", "transportation_service", "educational_institution",
+    "employment_agency", "consultant", "event_venue", "banquet_hall", "convention_center",
+    "association_or_organization", "subpremise", "street_address",
     # Public amenities / institutions
     "park", "school", "hospital", "library",
     "place_of_worship", "local_government_office", "museum",
@@ -114,8 +127,8 @@ HAPPY_HOUR_POSITIVE_TYPES = {
 # Neighborhood presets (south, west, north, east)
 NEIGHBORHOOD_PRESETS: Dict[str, GridCell] = {
     "downtown": GridCell(32.702, -117.175, 32.728, -117.142),
-    "north_park": GridCell(32.745, -117.135, 32.770, -117.115),
-    "south_park": GridCell(32.715, -117.142, 32.745, -117.115),
+    "north_park": GridCell(32.740, -117.145, 32.770, -117.115),
+    "south_park": GridCell(32.715, -117.142, 32.740, -117.115),
     "normal_heights": GridCell(32.755, -117.135, 32.775, -117.110),
     "university_heights": GridCell(32.752, -117.150, 32.768, -117.133),
     "bankers_hill": GridCell(32.725, -117.172, 32.743, -117.152),
@@ -233,7 +246,11 @@ def should_exclude_place(place_types: List[str], has_happy_hours: bool = False) 
     if place_type_set & HAPPY_HOUR_POSITIVE_TYPES:
         return False
 
-    # Exclude if every type is in the excluded set (including generic metadata types)
+    # Exclude if any type is explicitly excluded (nail_salon, barber_shop, grocery_store, etc.)
+    # or if every type is generic metadata (e.g. ["store", "point_of_interest", "establishment"] for dispensaries/smoke shops).
+    if place_type_set & EXCLUDED_TYPES:
+        return True
+
     return place_type_set.issubset(EXCLUDED_TYPES)
 
 

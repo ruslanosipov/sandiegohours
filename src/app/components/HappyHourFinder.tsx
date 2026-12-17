@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import Papa from "papaparse";
 import { DiningTier, HappyHourPlace, TierBenchmarks } from "@/types/happy-hour";
 import { hasHappyHour, isHappyHourActive } from "@/lib/happy-hour-utils";
@@ -80,6 +80,7 @@ export default function HappyHourFinder({
   const [selectedNeighborhood, setSelectedNeighborhood] = useState<string | undefined>(initialNeighborhood);
   const [extraPlaces, setExtraPlaces] = useState<HappyHourPlace[] | null>(null);
   const [loadingExtraPlaces, setLoadingExtraPlaces] = useState(false);
+  const loadingExtraPlacesRef = useRef(false);
   const [filtersOpen, setFiltersOpen] = useState(initialMode === "happy_hour");
   const [showTaxTipInfo, setShowTaxTipInfo] = useState(false);
   const [desktopShowMap, setDesktopShowMap] = useState(true);
@@ -113,10 +114,11 @@ export default function HappyHourFinder({
 
   // Lazy-load non-happy-hour places only if user switches to All or unchecks "Has happy hour"
   useEffect(() => {
-    if (showHasHappyHour || mode === "value" || !allPlacesCsvUrl || extraPlaces !== null || loadingExtraPlaces) {
+    if (showHasHappyHour || mode === "value" || !allPlacesCsvUrl || extraPlaces !== null || loadingExtraPlacesRef.current) {
       return;
     }
     let cancelled = false;
+    loadingExtraPlacesRef.current = true;
     setLoadingExtraPlaces(true);
     fetch(allPlacesCsvUrl)
       .then((res) => (res.ok ? res.text() : ""))
@@ -155,17 +157,18 @@ export default function HappyHourFinder({
         if (!cancelled) setExtraPlaces([]);
       })
       .finally(() => {
+        loadingExtraPlacesRef.current = false;
         if (!cancelled) setLoadingExtraPlaces(false);
       });
     return () => {
       cancelled = true;
+      loadingExtraPlacesRef.current = false;
     };
   }, [
     showHasHappyHour,
     mode,
     allPlacesCsvUrl,
     extraPlaces,
-    loadingExtraPlaces,
     restaurants,
     neighborhoodLinkMode,
     initialNeighborhood,

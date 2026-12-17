@@ -48,3 +48,25 @@ def test_should_exclude_place_bar_kept():
 def test_should_exclude_place_mixed():
     """Test cafe + restaurant is kept because restaurant is not excluded."""
     assert should_exclude_place(["cafe", "restaurant"]) is False
+
+
+@pytest.mark.asyncio
+async def test_discover_place_ids_never_calls_place_details(monkeypatch):
+    """discover_place_ids must stay strictly on $0 IDs-Only Text Search."""
+    from scripts.fetchers.google_places_async import AsyncGooglePlacesFetcher
+    from scripts.fetchers.grid import GridCell
+
+    fetcher = AsyncGooglePlacesFetcher(api_key="fake-key")
+
+    async def fake_search_text(**kwargs):
+        return ([{"id": "ChIJ_one"}, {"id": "ChIJ_two"}], None)
+
+    async def fail_details(place_id: str):
+        raise AssertionError("Place Details must NOT be called in discover_place_ids")
+
+    monkeypatch.setattr(fetcher, "_search_places_text", fake_search_text)
+    monkeypatch.setattr(fetcher, "_get_place_details", fail_details)
+
+    cell = GridCell(32.745, -117.130, 32.748, -117.126)
+    ids = await fetcher.discover_place_ids([cell])
+    assert set(ids) == {"ChIJ_one", "ChIJ_two"}

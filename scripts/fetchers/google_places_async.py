@@ -4,7 +4,7 @@ Uses httpx and asyncio.Semaphore to parallelize Place Details calls.
 
 COST OPTIMIZATIONS:
 - Text Search uses IDs Only field mask (free tier, unlimited)
-- Place Details uses Pro tier (no editorialSummary)
+- Place Details uses Enterprise tier (1,000 free/mo, then $20/1k; triggered by websiteUri, rating, regularOpeningHours, currentSecondaryOpeningHours)
 - Disk cache for Place Details to avoid repeat API calls
 """
 import asyncio
@@ -116,9 +116,17 @@ class AsyncGooglePlacesFetcher:
         if page_token:
             body["pageToken"] = page_token
 
-        response = await self.client.post(url, headers=headers, json=body)
-        if response.status_code != 200:
-            print(f"Text Search API Error: {response.status_code}")
+        response = None
+        for attempt in range(5):
+            response = await self.client.post(url, headers=headers, json=body)
+            if response.status_code == 429 and attempt < 4:
+                wait = 2 ** (attempt + 1)
+                await asyncio.sleep(wait)
+                continue
+            break
+        if response is None or response.status_code != 200:
+            code = response.status_code if response is not None else "no-response"
+            print(f"Text Search API Error: {code}")
             return [], None
         data = response.json()
 
@@ -243,13 +251,18 @@ class AsyncGooglePlacesFetcher:
         """
         restriction = cell.to_location_restriction()
         all_places: Dict[str, Dict] = {}
+        search_sem = asyncio.Semaphore(3)
 
-        for keyword in (keywords or TIER1_KEYWORDS):
-            places = await self._search_places_paginated(
-                location_restriction=restriction,
-                keyword=keyword,
-                max_results=60,
-            )
+        async def _run_kw(kw: str) -> List[Dict]:
+            async with search_sem:
+                return await self._search_places_paginated(
+                    location_restriction=restriction,
+                    keyword=kw,
+                    max_results=60,
+                )
+
+        results = await asyncio.gather(*(_run_kw(kw) for kw in (keywords or TIER1_KEYWORDS)))
+        for places in results:
             for place in places:
                 pid = place.get('id')
                 if pid and pid not in all_places:
@@ -314,6 +327,11 @@ class AsyncGooglePlacesFetcher:
         print(f"Grid search complete: {len(all_places)} unique place IDs")
         print(f"{'='*60}")
         return list(all_places.values())
+
+    async def discover_place_ids(self, grid_cells: List[GridCell]) -> List[str]:
+        """Run $0 IDs-Only adaptive grid discovery without calling Place Details."""
+        places = await self.fetch_adaptive_grid(grid_cells)
+        return [p["id"] for p in places if p.get("id")]
 
     async def fetch_restaurants(
         self,

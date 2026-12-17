@@ -18,7 +18,7 @@ from typing import Optional
 
 from storage import CSVManager, Restaurant, ProcessingState
 from fetchers.google_places_async import AsyncGooglePlacesFetcher
-from fetchers.grid import generate_grid, GridCell, get_all_preset_names
+from fetchers.grid import generate_grid, GridCell, get_all_preset_names, NEIGHBORHOOD_PRESETS
 from fetchers.google_cache import GoogleAPICache
 
 try:
@@ -239,13 +239,47 @@ async def async_step_fetch_restaurants(
         return restaurants
 
 
+PRIORITY_LOCAL_AREAS = (
+    'north_park',
+    'normal_heights',
+    'kensington_talmadge',
+    'little_saigon',
+    'convoy',
+    'university_heights',
+    'south_park',
+)
+
+
+def _prioritize_for_ai(restaurants: list) -> list:
+    """Sort AI-parsing queues so Talmadge 15-min neighborhoods, HH venues, and top-reviewed spots run first."""
+    priority_cells = [NEIGHBORHOOD_PRESETS[a] for a in PRIORITY_LOCAL_AREAS if a in NEIGHBORHOOD_PRESETS]
+
+    def _key(r):
+        in_priority = 1
+        try:
+            la = float(getattr(r, 'latitude', '') or '')
+            lo = float(getattr(r, 'longitude', '') or '')
+            if any(c.south <= la <= c.north and c.west <= lo <= c.east for c in priority_cells):
+                in_priority = 0
+        except (TypeError, ValueError):
+            pass
+        has_hh = 0 if (getattr(r, 'happy_hour_times', '') or '').strip() else 1
+        try:
+            reviews = int(float(getattr(r, 'review_count', 0) or 0))
+        except (TypeError, ValueError):
+            reviews = 0
+        return (in_priority, has_hh, -reviews)
+
+    return sorted(restaurants, key=_key)
+
+
 async def async_step_parse_happy_hours(restaurants: list, storage: CSVManager) -> list:
     """Parse happy hours concurrently using AI."""
     if AsyncOpenRouterClient is None or AsyncWebsiteFetcher is None or AsyncHappyHourProcessor is None:
         raise RuntimeError("httpx is required for async AI parsing. Install: pip install httpx")
 
     print_step("Parse Happy Hours from Websites (Async)")
-    to_process = [r for r in restaurants if not r.happy_hour_times]
+    to_process = _prioritize_for_ai([r for r in restaurants if not r.happy_hour_times])
     print(f"Processing {len(to_process)} restaurants without happy hour data\n")
 
     async with AsyncOpenRouterClient(
@@ -283,7 +317,7 @@ async def async_step_parse_menus(restaurants: list, storage: CSVManager) -> list
         raise RuntimeError("httpx is required for async AI parsing. Install: pip install httpx")
 
     print_step("Parse Menus (Async)")
-    to_process = [r for r in restaurants if not r.menu_summary and r.website_url]
+    to_process = _prioritize_for_ai([r for r in restaurants if not r.menu_summary and r.website_url])
     print(f"Processing {len(to_process)} restaurants without menu data\n")
 
     async with AsyncOpenRouterClient(
@@ -346,11 +380,11 @@ async def async_step_parse_value_menus(restaurants: list, storage: CSVManager) -
         except Exception:
             existing = {}
 
-    to_process = [
+    to_process = _prioritize_for_ai([
         r for r in restaurants
         if r.website_url
         and (getattr(r, 'place_id', '') or r.restaurant_name) not in existing
-    ]
+    ])
     print(f"Restaurants to parse for value menus: {len(to_process)} (cached: {len(existing)})")
     if not to_process:
         return restaurants
@@ -511,6 +545,11 @@ def main():
         help='Only fetch from Google Places, skip AI parsing'
     )
     parser.add_argument(
+        '--discover-only',
+        action='store_true',
+        help='Run $0 IDs-Only Text Search discovery and report net-new Place IDs (0 Place Details calls)'
+    )
+    parser.add_argument(
         '--stale-days',
         type=int,
         default=30,
@@ -573,7 +612,37 @@ def main():
             print(f"{RED}Error: --bbox must be south,west,north,east{RESET}")
             sys.exit(1)
 
-    if grid_cells is not None or args.cell or args.bbox:
+    if args.discover_only and (grid_cells is not None or args.cell or args.bbox):
+        async def _run_discover():
+            storage = CSVManager(DATA_DIR)
+            csv_path = DATA_DIR / 'happy_hours.csv'
+            existing_ids = set()
+            if csv_path.exists():
+                for r in storage.read('happy_hours.csv', Restaurant):
+                    if getattr(r, 'place_id', ''):
+                        existing_ids.add(r.place_id)
+            google_cache = GoogleAPICache(CACHE_DIR / 'google_api')
+            if args.invalidate_cache:
+                google_cache.invalidate_all()
+            async with AsyncGooglePlacesFetcher(
+                api_key=os.environ.get("GOOGLE_PLACES_API_KEY", ""),
+                details_concurrency=GOOGLE_PLACES_CONCURRENCY,
+                cache=google_cache,
+            ) as fetcher:
+                all_ids = await fetcher.discover_place_ids(grid_cells)
+            unique_ids = set(all_ids)
+            net_new = unique_ids - existing_ids
+            overage = max(0, len(net_new) - 1000)
+            est_gcp_fresh = (overage / 1000.0) * 20.0
+            print(f"\n{'='*60}")
+            print("DISCOVER-ONLY SUMMARY ($0.00 IDs-Only SKU; 0 Place Details calls)")
+            print(f"  Discovered unique Place IDs : {len(unique_ids)}")
+            print(f"  Already in happy_hours.csv  : {len(unique_ids & existing_ids)}")
+            print(f"  Net-new Place IDs           : {len(net_new)}")
+            print(f"  Est. GCP cost (1k free/mo)  : ${est_gcp_fresh:.2f} (${len(net_new)*0.02:.2f} without free tier)")
+            print(f"{'='*60}")
+        asyncio.run(_run_discover())
+    elif grid_cells is not None or args.cell or args.bbox:
         asyncio.run(run_pipeline_async(
             start_step='fetch',
             grid_cells=grid_cells,

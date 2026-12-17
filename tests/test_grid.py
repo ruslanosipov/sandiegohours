@@ -145,6 +145,15 @@ class TestGetKeywordsForCell:
         assert set(TIER1_KEYWORDS).issubset(set(kw))
         assert set(TIER2_KEYWORDS).issubset(set(kw))
 
+    def test_dense_corridor_subdivision_and_specialty_cuisines(self):
+        # Dense 0.6x0.6 mi cells (e.g. North Park / Convoy) must still subdivide when capped
+        assert MIN_CELL_SIZE_MILES <= 0.4
+        dense_cell = GridCell(south=32.745, west=-117.135, north=32.7537, east=-117.1246)
+        assert should_subdivide(dense_cell, RESULTS_CAP) is True
+        # Specialty cuisines like Pomegranate (Russian/Georgian) and diverse local spots
+        for kw in ("russian restaurant", "georgian restaurant", "mediterranean restaurant", "indian restaurant", "ethiopian restaurant"):
+            assert kw in TIER2_KEYWORDS
+
 
 class TestShouldExcludePlace:
     def test_exclude_pure_cafe(self):
@@ -218,3 +227,12 @@ class TestShouldExcludePlace:
         assert "food" in EXCLUDED_TYPES
         assert "point_of_interest" in EXCLUDED_TYPES
         assert "establishment" in EXCLUDED_TYPES
+
+    def test_exclude_nail_lounges_barbershops_and_dispensaries(self):
+        # Google 'lounge' / 'deli' queries can match nail lounges, barbershops, smoke shops, and supermarkets
+        assert should_exclude_place(["nail_salon", "beauty_salon", "point_of_interest", "service", "establishment"]) is True
+        assert should_exclude_place(["barber_shop", "hair_care", "health", "point_of_interest", "service", "establishment"]) is True
+        assert should_exclude_place(["point_of_interest", "store", "establishment"]) is True
+        assert should_exclude_place(["grocery_store", "food_store", "store", "food", "point_of_interest"]) is True
+        # Real restaurant with 'store' or 'service' still kept via positive type
+        assert should_exclude_place(["restaurant", "food_store", "store", "point_of_interest"]) is False

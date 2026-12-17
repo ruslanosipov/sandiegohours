@@ -60,6 +60,16 @@ describe('Neighborhood slugs & SEO helpers', () => {
     expect(getNeighborhoodId(32.763, -117.095)).toBe('kensington_talmadge'); // Adams Ave / El Cajon Blvd Talmadge
     expect(getNeighborhoodId(32.748, -117.095)).toBe('little_saigon');      // El Cajon Blvd Little Saigon / City Heights
     expect(getNeighborhoodId(32.825, -117.155)).toBe('convoy');             // Convoy St Kearny Mesa
+    // 30th St & Upas corridor (Dunedin, Underbelly North Park, Smoking Goat) belongs to North Park
+    expect(getNeighborhoodId(32.742335, -117.129861)).toBe('north_park');
+    expect(getNeighborhoodId(32.74126, -117.12995)).toBe('north_park');
+    // West North Park (University Ave & El Cajon Blvd west of Texas St: Louisiana Purchase, Pomegranate/Gilly's)
+    expect(getNeighborhoodId(32.74830, -117.13980)).toBe('north_park');
+    expect(getNeighborhoodId(32.75552, -117.13985)).toBe('north_park');
+    // Fern St / Juniper St remains South Park
+    expect(getNeighborhoodId(32.728, -117.130)).toBe('south_park');
+    // Grantville / Mission Gorge (San Diego Brewing Co, McGregor's) falls in Mission Valley without stealing Talmadge
+    expect(getNeighborhoodId(32.79227, -117.09897)).toBe('mission_valley');
   });
 
   it('computes covered neighborhoods using COVERAGE_THRESHOLD', () => {

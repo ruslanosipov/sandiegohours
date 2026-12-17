@@ -11,8 +11,8 @@ export interface Neighborhood {
 export const COVERAGE_THRESHOLD = 40;
 
 export const NEIGHBORHOODS: Neighborhood[] = [
-  { id: 'north_park', slug: 'north-park', label: 'North Park', south: 32.745, west: -117.135, north: 32.755, east: -117.115 },
-  { id: 'south_park', slug: 'south-park', label: 'South Park', south: 32.715, west: -117.142, north: 32.745, east: -117.115 },
+  { id: 'north_park', slug: 'north-park', label: 'North Park', south: 32.740, west: -117.145, north: 32.756, east: -117.115 },
+  { id: 'south_park', slug: 'south-park', label: 'South Park', south: 32.715, west: -117.142, north: 32.740, east: -117.115 },
   { id: 'normal_heights', slug: 'normal-heights', label: 'Normal Heights', south: 32.755, west: -117.135, north: 32.775, east: -117.110 },
   { id: 'hillcrest', slug: 'hillcrest', label: 'Hillcrest', south: 32.735, west: -117.170, north: 32.760, east: -117.145 },
   { id: 'university_heights', slug: 'university-heights', label: 'University Heights', south: 32.752, west: -117.150, north: 32.768, east: -117.133 },
@@ -24,7 +24,7 @@ export const NEIGHBORHOODS: Neighborhood[] = [
   { id: 'little_saigon', slug: 'little-saigon', label: 'Little Saigon / City Heights', south: 32.735, west: -117.115, north: 32.756, east: -117.075 },
   { id: 'pacific_beach', slug: 'pacific-beach', label: 'Pacific Beach', south: 32.785, west: -117.260, north: 32.805, east: -117.230 },
   { id: 'ocean_beach', slug: 'ocean-beach', label: 'Ocean Beach', south: 32.735, west: -117.260, north: 32.755, east: -117.235 },
-  { id: 'mission_valley', slug: 'mission-valley', label: 'Mission Valley', south: 32.755, west: -117.200, north: 32.782, east: -117.130 },
+  { id: 'mission_valley', slug: 'mission-valley', label: 'Mission Valley', south: 32.755, west: -117.200, north: 32.796, east: -117.090 },
   { id: 'clairemont', slug: 'clairemont', label: 'Clairemont', south: 32.785, west: -117.225, north: 32.835, east: -117.165 },
   { id: 'convoy', slug: 'convoy', label: 'Convoy', south: 32.805, west: -117.165, north: 32.845, east: -117.125 },
   { id: 'la_jolla', slug: 'la-jolla', label: 'La Jolla', south: 32.830, west: -117.280, north: 32.860, east: -117.240 },
