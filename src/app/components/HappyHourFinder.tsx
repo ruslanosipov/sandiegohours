@@ -93,6 +93,8 @@ export default function HappyHourFinder({
 
   // Search & area
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchCommitted, setSearchCommitted] = useState<boolean>(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [selectedNeighborhood, setSelectedNeighborhood] = useState<string | undefined>(
     initialNeighborhood,
   );
@@ -468,6 +470,7 @@ export default function HappyHourFinder({
 
   const handleResetAll = useCallback(() => {
     setSearchQuery("");
+    setSearchCommitted(false);
     setLiveHhOnly(false);
     setStealsOnly(false);
     setMaxMealPrice(null);
@@ -494,6 +497,7 @@ export default function HappyHourFinder({
       const match = evaluatedSpots.find((s) => s.key === key);
       setTopDealsOpen(false);
       setFiltersOpen(false);
+      setSearchCommitted(true);
       setSelectedPlaceKey(key);
       if (match) {
         const lat = parseFloat(match.restaurant.latitude || "");
@@ -511,6 +515,73 @@ export default function HappyHourFinder({
       }
     },
     [evaluatedSpots],
+  );
+
+  const handleSearchSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!searchQuery.trim()) return;
+      setSearchCommitted(true);
+      setFiltersOpen(false);
+      setTopDealsOpen(false);
+      searchInputRef.current?.blur();
+
+      const withCoords = filteredSpots
+        .map((s) => ({
+          spot: s,
+          lat: parseFloat(s.restaurant.latitude || ""),
+          lng: parseFloat(s.restaurant.longitude || ""),
+        }))
+        .filter((item) => !isNaN(item.lat) && !isNaN(item.lng));
+
+      if (withCoords.length === 0) return;
+
+      focusSeqRef.current += 1;
+      if (withCoords.length === 1) {
+        const only = withCoords[0];
+        setSelectedPlaceKey(only.spot.key);
+        setFocusTarget({
+          type: "point",
+          lat: only.lat,
+          lng: only.lng,
+          zoom: 16,
+          seq: focusSeqRef.current,
+        });
+        return;
+      }
+
+      // Multiple matches: clear open card and fit map to encompass every matching spot
+      setSelectedPlaceKey(null);
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      let minLng = Infinity;
+      let maxLng = -Infinity;
+      for (const item of withCoords) {
+        if (item.lat < minLat) minLat = item.lat;
+        if (item.lat > maxLat) maxLat = item.lat;
+        if (item.lng < minLng) minLng = item.lng;
+        if (item.lng > maxLng) maxLng = item.lng;
+      }
+      if (minLat === maxLat && minLng === maxLng) {
+        setFocusTarget({
+          type: "point",
+          lat: minLat,
+          lng: minLng,
+          zoom: 16,
+          seq: focusSeqRef.current,
+        });
+      } else {
+        setFocusTarget({
+          type: "bounds",
+          bounds: [
+            [minLat, minLng],
+            [maxLat, maxLng],
+          ],
+          seq: focusSeqRef.current,
+        });
+      }
+    },
+    [searchQuery, filteredSpots],
   );
 
   const handleGetLocation = useCallback(() => {
@@ -633,22 +704,33 @@ export default function HappyHourFinder({
               </span>
             )}
 
-            <label htmlFor="sdh-search-input" className="sr-only">
-              Search spots, dishes, or neighborhoods
-            </label>
-            <input
-              id="sdh-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={activeAreaLabel ? "Search dishes or spots…" : "Search spots or food…"}
-              className="flex-1 min-w-0 bg-transparent text-[14px] text-slate-900 placeholder-slate-400 focus:outline-none px-1"
-            />
+            <form onSubmit={handleSearchSubmit} className="flex-1 min-w-0 flex items-center">
+              <label htmlFor="sdh-search-input" className="sr-only">
+                Search spots, dishes, or neighborhoods
+              </label>
+              <input
+                ref={searchInputRef}
+                id="sdh-search-input"
+                type="text"
+                enterKeyHint="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchCommitted(false);
+                }}
+                onFocus={() => setSearchCommitted(false)}
+                placeholder={activeAreaLabel ? "Search dishes or spots…" : "Search spots or food…"}
+                className="w-full min-w-0 bg-transparent text-[14px] text-slate-900 placeholder-slate-400 focus:outline-none px-1"
+              />
+            </form>
 
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setSearchCommitted(false);
+                }}
                 aria-label="Clear search"
                 className="w-7 h-7 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0"
               >
@@ -686,7 +768,7 @@ export default function HappyHourFinder({
           </div>
 
           {/* Instant Search Dropdown (tap any match to fly to pin & open card) */}
-          {searchQuery.trim().length >= 2 && !selectedSpot && !filtersOpen && !topDealsOpen && (
+          {searchQuery.trim().length >= 2 && !searchCommitted && !selectedSpot && !filtersOpen && !topDealsOpen && (
             <div
               data-testid="search-results-dropdown"
               className="pointer-events-auto bg-white rounded-2xl border border-slate-200 shadow-[0_12px_32px_rgba(15,23,42,0.18)] overflow-hidden divide-y divide-slate-100"

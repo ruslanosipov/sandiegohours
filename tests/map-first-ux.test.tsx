@@ -168,6 +168,40 @@ describe('Map-First UX Redesign (BDD Contract)', () => {
     expect(card).toHaveTextContent("Fish N' Chips");
   });
 
+  it('Scenario 7: pressing Enter on a single search match zooms to that spot and opens SpotDetailCard; multiple matches fit bounds', async () => {
+    const leafletMock = await import('./__mocks__/leaflet');
+    render(<HappyHourFinder restaurants={FIXTURE_PLACES} />);
+    await waitFor(() => expect(leafletMock.lastMockMap).not.toBeNull());
+    const mapInstance = leafletMock.lastMockMap;
+    mapInstance.setView.mockClear();
+    mapInstance.fitBounds.mockClear();
+
+    const input = screen.getByPlaceholderText(/Search spots/i);
+
+    // 1 match ("Coin-Op"): hitting Enter zooms to Coin-Op, opens SpotDetailCard, and hides dropdown
+    fireEvent.change(input, { target: { value: 'Coin-Op' } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(await screen.findByTestId('spot-detail-card')).toHaveTextContent('Coin-Op Game Room');
+    expect(screen.queryByTestId('search-results-dropdown')).not.toBeInTheDocument();
+    expect(mapInstance.setView).toHaveBeenCalledWith([32.7135, -117.1592], expect.any(Number), { animate: true });
+
+    // Multiple matches ("San Diego" matches all 4 addresses): hitting Enter closes card and fits bounds around all 4
+    mapInstance.fitBounds.mockClear();
+    fireEvent.change(input, { target: { value: 'San Diego' } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(screen.queryByTestId('spot-detail-card')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('search-results-dropdown')).not.toBeInTheDocument();
+    expect(mapInstance.fitBounds).toHaveBeenCalledWith(
+      [
+        [32.7135, -117.1684],
+        [32.7625, -117.1205],
+      ],
+      expect.objectContaining({ maxZoom: expect.any(Number) }),
+    );
+  });
+
   it('Scenario 2 & 3: separates 2-axis deal colors vs live HH bolt, and clicking a pin opens SpotDetailCard', async () => {
     render(<HappyHourFinder restaurants={FIXTURE_PLACES} />);
 

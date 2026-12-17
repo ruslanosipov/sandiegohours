@@ -594,24 +594,43 @@ export default function RestaurantMap({
     renderMarkers(L, map, layerGroup, resolvedVenues, selectedPlaceKey, handleSelect);
   }, [resolvedVenues, selectedPlaceKey]);
 
-  // Respond to explicit camera focus changes (neighborhood select, Top Deals click, GPS)
+  // Respond to explicit camera focus changes (neighborhood select, Top Deals click, search Enter, GPS)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !focusTarget) return;
-    if (focusTarget.type === "bounds" && typeof map.fitBounds === "function") {
-      map.fitBounds(focusTarget.bounds, { padding: [56, 56], maxZoom: 15 });
-    } else if (focusTarget.type === "point" && typeof map.setView === "function") {
-      const currentZoom = typeof map.getZoom === "function" ? map.getZoom() : 13;
-      map.setView(
-        [focusTarget.lat, focusTarget.lng],
-        Math.max(currentZoom, focusTarget.zoom ?? 15.5),
-        { animate: true },
-      );
-    } else if (focusTarget.type === "fit_all") {
-      if (typeof map.setView === "function") {
-        map.setView([32.732, -117.152], 13, { animate: true });
+
+    const applyFocus = () => {
+      if (typeof map.stop === "function") {
+        map.stop();
       }
+      if (focusTarget.type === "bounds" && typeof map.fitBounds === "function") {
+        map.fitBounds(focusTarget.bounds, {
+          paddingTopLeft: [48, 118],
+          paddingBottomRight: [48, 96],
+          maxZoom: 16,
+        });
+      } else if (focusTarget.type === "point" && typeof map.setView === "function") {
+        const currentZoom = typeof map.getZoom === "function" ? map.getZoom() : 13;
+        map.setView(
+          [focusTarget.lat, focusTarget.lng],
+          Math.max(currentZoom, focusTarget.zoom ?? 15.5),
+          { animate: true },
+        );
+      } else if (focusTarget.type === "fit_all") {
+        if (typeof map.setView === "function") {
+          map.setView([32.732, -117.152], 13, { animate: true });
+        }
+      }
+    };
+
+    // Leaflet 1.9 silently drops fitBounds/setView called mid-CSS-zoom animation (_animatingZoom).
+    if (map._animatingZoom && typeof map.once === "function") {
+      map.once("zoomend", applyFocus);
+      return () => {
+        if (typeof map.off === "function") map.off("zoomend", applyFocus);
+      };
     }
+    applyFocus();
   }, [focusTarget]);
 
   // Update user GPS marker

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T15:44:43.821127+00:00",
+  "generated_at": "2026-12-17T16:00:45.065924+00:00",
   "neighborhood_benchmarks": {
     "downtown": {
       "quick": 14.0,
@@ -10575,6 +10575,64 @@
           "price": 18.0,
           "window": "all_day",
           "note": "100% organic grass-fed beef & edam"
+        }
+      ]
+    },
+    "ChIJJV7OG4tU2YARSEkix7P5qK0": {
+      "place_id": "ChIJJV7OG4tU2YARSEkix7P5qK0",
+      "restaurant_name": "Underbelly North Park",
+      "dining_tier": "casual",
+      "meal_price_usd": 14.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://sites.ch-projects.com/uploads/files/UBNP_MENU-8.24.26.pdf",
+      "freshness_date": "2026-12-17",
+      "key_dishes": [
+        {
+          "name": "Tonkotsu Ramen",
+          "price": 13.0,
+          "window": "all_day",
+          "note": "Tonkotsu broth, soft boiled egg, chashu pork belly"
+        },
+        {
+          "name": "Underbelly Ramen",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "Tonkotsu broth, egg, chashu belly, adobo pulled pork"
+        },
+        {
+          "name": "Belly Of The Beast Ramen",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Oxtail dumplings & hoisin glazed short rib"
+        }
+      ]
+    },
+    "ChIJ8RlxZrJU2YARk07ycNY9G-I": {
+      "place_id": "ChIJ8RlxZrJU2YARk07ycNY9G-I",
+      "restaurant_name": "Underbelly",
+      "dining_tier": "casual",
+      "meal_price_usd": 14.0,
+      "hh_meal_price_usd": null,
+      "menu_source_url": "https://sites.ch-projects.com/uploads/files/UBLI_MENU_CURRENT.pdf",
+      "freshness_date": "2026-12-17",
+      "key_dishes": [
+        {
+          "name": "Tonkotsu Ramen",
+          "price": 13.0,
+          "window": "all_day",
+          "note": "Tonkotsu broth, soft boiled egg, chashu pork"
+        },
+        {
+          "name": "Underbelly Ramen",
+          "price": 14.0,
+          "window": "all_day",
+          "note": "Tonkotsu broth, egg, chashu belly, adobo pulled pork"
+        },
+        {
+          "name": "Belly Of The Beast Ramen",
+          "price": 15.0,
+          "window": "all_day",
+          "note": "Oxtail dumplings & hoisin glazed short rib"
         }
       ]
     }

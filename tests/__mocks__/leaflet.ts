@@ -3,12 +3,14 @@ import { vi } from 'vitest';
 export const mockLayers: any[] = [];
 export const mockMarkers: any[] = [];
 export let mockMapZoom = 13;
+export let lastMockMap: any = null;
 export const eventHandlers: Map<string, Set<Function>> = new Map();
 
 export function clearMockState() {
   mockLayers.length = 0;
   mockMarkers.length = 0;
   mockMapZoom = 13;
+  lastMockMap = null;
   eventHandlers.clear();
 }
 
@@ -48,6 +50,7 @@ const mockL = {
     if (container) {
       (container as any)._leaflet_id = 1;
     }
+    lastMockMap = mapInstance;
     return mapInstance;
   }),
   tileLayer: vi.fn(() => ({
